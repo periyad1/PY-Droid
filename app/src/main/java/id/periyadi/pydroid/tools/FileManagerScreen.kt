@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.tools
 
+import android.content.pm.PackageManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.material.icons.rounded.LinkOff
@@ -105,6 +106,8 @@ import java.io.File
 
 private val ROOT: String = Environment.getExternalStorageDirectory().absolutePath
 
+private const val ASK_ANDROID = "__ask_android__"
+
 private enum class FmDialog { NONE, DELETE, RENAME, MKDIR, DETAILS, SETTINGS, CLOUD }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -151,21 +154,37 @@ fun FileManagerScreen() {
         }
     }
     var pickerApps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-    fun launchTree(pkg: String?) {
+    fun treeIntent(pkg: String?): Intent {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
         )
         if (pkg != null) i.setPackage(pkg)
-        try { treePicker.launch(i) } catch (_: Throwable) { toast(tr("Tidak bisa membuka pemilih folder", "Could not open the folder picker")) }
+        return i
+    }
+    fun launchTree(pkg: String?) {
+        try {
+            treePicker.launch(if (pkg == ASK_ANDROID) Intent.createChooser(treeIntent(null), tr("Buka akses folder dengan", "Open folder access with")) else treeIntent(pkg))
+        } catch (_: Throwable) {
+            toast(tr("Aplikasi itu tidak bisa membuka akses folder", "That app can't open folder access"))
+        }
     }
     fun connectCloud() {
         val pm = ctx.packageManager
+        val list = ArrayList<Pair<String, String>>()
+        // 1) Pemilih file sistem (DocumentsUI) — selalu ditampilkan bila terpasang
+        listOf("com.google.android.documentsui", "com.android.documentsui").firstOrNull { pkg ->
+            runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
+        }?.let { list += it to tr("Pemilih file sistem", "System file picker") }
+        // 2) Aplikasi lain yang mendukung pemilihan folder (File Commander, dll.)
         @Suppress("DEPRECATION")
-        val handlers = pm.queryIntentActivities(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 0)
+        pm.queryIntentActivities(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PackageManager.MATCH_ALL)
             .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .filter { (pkg, _) -> list.none { it.first == pkg } && pkg != ctx.packageName }
             .distinctBy { it.first }
-            .sortedBy { if (it.first.contains("documentsui")) 0 else 1 }
-        if (handlers.size <= 1) launchTree(handlers.firstOrNull()?.first) else pickerApps = handlers
+            .forEach { list += it }
+        // 3) Biarkan Android menampilkan semua pilihan
+        list += ASK_ANDROID to tr("Pilihan Android lainnya…", "Other Android options…")
+        pickerApps = list
     }
     val getFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
@@ -518,11 +537,16 @@ fun FileManagerScreen() {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     apps.forEach { (pkg, label) ->
                         val sys = pkg.contains("documentsui")
+                        val ask = pkg == ASK_ANDROID
                         TextButton(onClick = { pickerApps = null; launchTree(pkg) }, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.fillMaxWidth()) {
                                 Text(if (sys) tr("Pemilih file sistem (disarankan)", "System file picker (recommended)") else label, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    if (sys) tr("Menampilkan Drive, OneDrive, Dropbox, dll. di menu ☰", "Shows Drive, OneDrive, Dropbox, etc. in the ☰ menu") else pkg,
+                                    when {
+                                        sys -> tr("Menampilkan Drive, OneDrive, Dropbox, dll. di menu ☰", "Shows Drive, OneDrive, Dropbox, etc. in the ☰ menu")
+                                        ask -> tr("Daftar dari Android, mengabaikan aplikasi bawaan", "Android's own list, ignoring the default app")
+                                        else -> pkg
+                                    },
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
