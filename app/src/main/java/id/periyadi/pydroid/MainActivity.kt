@@ -1,5 +1,24 @@
 package id.periyadi.pydroid
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.SpaceDashboard
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import id.periyadi.pydroid.ui.screens.HomeScreen
 import id.periyadi.pydroid.battery.BatteryScreen
 import id.periyadi.pydroid.battery.BatteryService
 import id.periyadi.pydroid.tools.LanScreen
@@ -101,13 +120,17 @@ import kotlinx.coroutines.launch
 /** Permintaan navigasi dari layar mana pun ke sebuah Tool. */
 object Nav {
     val request = kotlinx.coroutines.flow.MutableStateFlow<Tool?>(null)
+    /** Pindah tab dari layar lain (indeks Tab.entries). */
+    val tab = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
+    /** Tab Monitor: tampilkan bagian Jaringan. */
+    val monitorNet = kotlinx.coroutines.flow.MutableStateFlow(false)
 }
 
 enum class Tab(private val idL: String, private val enL: String, val icon: ImageVector) {
-    DASH("Dasbor", "Dashboard", Icons.Rounded.Speed),
-    NET("Jaringan", "Network", Icons.Rounded.NetworkCheck),
+    HOME("Beranda", "Home", Icons.Rounded.SpaceDashboard),
     TOOLS("Tools", "Tools", Icons.Rounded.Build),
-    INFO("Info", "Info", Icons.Rounded.PhoneAndroid);
+    MONITOR("Monitor", "Monitor", Icons.Rounded.MonitorHeart),
+    INFO("Perangkat", "Device", Icons.Rounded.PhoneAndroid);
 
     val label: String get() = tr(idL, enL)
 }
@@ -219,59 +242,31 @@ private fun CrashDialog() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppRoot() {
-    var tab by rememberSaveable { mutableStateOf(Tab.DASH) }
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
     BackHandler(enabled = tool != null) { tool = null }
     val navReq by Nav.request.collectAsStateWithLifecycle()
     LaunchedEffect(navReq) { navReq?.let { tool = it; Nav.request.value = null } }
+    val tabReq by Nav.tab.collectAsStateWithLifecycle()
+    LaunchedEffect(tabReq) { tabReq?.let { tab = Tab.entries[it]; tool = null; Nav.tab.value = null } }
 
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(tool?.title ?: "PY-Droid", fontWeight = FontWeight.Bold)
-                        if (tool == null) {
-                            Text(
-                                tr("Monitor & tools perangkat", "Device monitor & tools"),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
+            if (tool != null || tab != Tab.HOME) TopAppBar(
+                title = { Text(tool?.title ?: tab.label, style = MaterialTheme.typography.headlineSmall) },
                 navigationIcon = {
                     if (tool != null) {
                         IconButton(onClick = { tool = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Kembali", "Back")) }
-                    }
-                },
-                actions = {
-                    if (tool == null) {
-                        IconButton(onClick = { tool = Tool.SETTINGS }) { Icon(Icons.Rounded.Settings, tr("Pengaturan", "Settings")) }
-                        IconButton(onClick = { tool = Tool.ABOUT }) { Icon(Icons.Rounded.Info, tr("Tentang", "About")) }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
                     scrolledContainerColor = Color.Transparent,
                 ),
-            )
+            ) else Spacer(Modifier.statusBarsPadding())
         },
-        bottomBar = {
-            if (tool == null) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    Tab.entries.forEach { t ->
-                        NavigationBarItem(
-                            selected = tab == t,
-                            onClick = { tab = t },
-                            icon = { Icon(t.icon, null) },
-                            label = { Text(t.label) },
-                        )
-                    }
-                }
-            }
-        },
+        bottomBar = { if (tool == null) FloatingNav(tab) { tab = it } },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tool) {
@@ -288,12 +283,63 @@ fun AppRoot() {
                 Tool.SETTINGS -> SettingsScreen()
                 Tool.ABOUT -> AboutScreen()
                 null -> when (tab) {
-                    Tab.DASH -> DashboardScreen()
-                    Tab.NET -> NetworkScreen()
+                    Tab.HOME -> HomeScreen()
                     Tab.TOOLS -> ToolsScreen(onOpen = { tool = it })
+                    Tab.MONITOR -> MonitorScreen()
                     Tab.INFO -> InfoScreen()
                 }
             }
         }
+    }
+}
+
+/** Navigasi bawah mengambang (desain baru). */
+@Composable
+private fun FloatingNav(current: Tab, onSelect: (Tab) -> Unit) {
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(68.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(24.dp)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Tab.entries.forEach { t ->
+                val sel = t == current
+                val color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { onSelect(t) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(width = 52.dp, height = 30.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(t.icon, t.label, tint = color, modifier = Modifier.size(22.dp)) }
+                    Text(t.label, color = color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+/** Tab Monitor: detail sistem (CPU, memori, baterai, suhu) atau jaringan. */
+@Composable
+private fun MonitorScreen() {
+    val net by Nav.monitorNet.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!net, { Nav.monitorNet.value = false }, label = { Text(tr("Sistem", "System")) })
+            FilterChip(net, { Nav.monitorNet.value = true }, label = { Text(tr("Jaringan", "Network")) })
+        }
+        Box(Modifier.weight(1f)) { if (net) NetworkScreen() else DashboardScreen() }
     }
 }

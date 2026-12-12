@@ -1,5 +1,16 @@
 package id.periyadi.pydroid.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import id.periyadi.pydroid.R
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -15,6 +26,34 @@ import androidx.compose.ui.platform.LocalContext
 import id.periyadi.pydroid.data.AccentColor
 import id.periyadi.pydroid.data.Prefs
 import id.periyadi.pydroid.data.ThemeMode
+
+/** Huruf tampilan & angka: Space Grotesk (OFL). Teks isi memakai font sistem One UI. */
+@OptIn(ExperimentalTextApi::class)
+val Grotesk = FontFamily(
+    Font(R.font.space_grotesk, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.space_grotesk, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(R.font.space_grotesk, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+)
+
+private val base = Typography()
+val PYType = base.copy(
+    displayLarge = base.displayLarge.copy(fontFamily = Grotesk, fontWeight = FontWeight.Bold),
+    displayMedium = base.displayMedium.copy(fontFamily = Grotesk, fontWeight = FontWeight.Bold),
+    displaySmall = base.displaySmall.copy(fontFamily = Grotesk, fontWeight = FontWeight.Bold),
+    headlineLarge = base.headlineLarge.copy(fontFamily = Grotesk, fontWeight = FontWeight.Bold),
+    headlineMedium = base.headlineMedium.copy(fontFamily = Grotesk, fontWeight = FontWeight.Bold),
+    headlineSmall = base.headlineSmall.copy(fontFamily = Grotesk, fontWeight = FontWeight.Bold),
+    titleLarge = base.titleLarge.copy(fontFamily = Grotesk, fontWeight = FontWeight.Bold),
+    titleMedium = base.titleMedium.copy(fontFamily = Grotesk, fontWeight = FontWeight.Bold, fontSize = 17.sp),
+)
+
+val PYShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
 
 /** Warna aksen aktif (dipakai grafik & gauge). Diperbarui oleh PYTheme. */
 object ThemeState {
@@ -38,19 +77,19 @@ private fun darkScheme(primary: Color) = darkColorScheme(
     onSecondary = Color(0xFF0B1B3D),
     secondaryContainer = Color(0xFF1E2A44),
     onSecondaryContainer = Color(0xFFD6E0FF),
-    background = Color(0xFF0E1116),
-    onBackground = Color(0xFFE6E9EF),
-    surface = Color(0xFF0E1116),
-    onSurface = Color(0xFFE6E9EF),
-    surfaceVariant = Color(0xFF232A34),
-    onSurfaceVariant = Color(0xFFA9B1BD),
-    surfaceContainerLowest = Color(0xFF0A0D11),
-    surfaceContainerLow = Color(0xFF12161C),
-    surfaceContainer = Color(0xFF161B22),
-    surfaceContainerHigh = Color(0xFF1C222B),
-    surfaceContainerHighest = Color(0xFF232A34),
-    outline = Color(0xFF3A424E),
-    outlineVariant = Color(0xFF2A313B),
+    background = Color(0xFF0B0E13),
+    onBackground = Color(0xFFE8EBF0),
+    surface = Color(0xFF0B0E13),
+    onSurface = Color(0xFFE8EBF0),
+    surfaceVariant = Color(0xFF1F2833),
+    onSurfaceVariant = Color(0xFF9AA3B0),
+    surfaceContainerLowest = Color(0xFF080A0E),
+    surfaceContainerLow = Color(0xFF0F141B),
+    surfaceContainer = Color(0xFF121821),
+    surfaceContainerHigh = Color(0xFF161C26),
+    surfaceContainerHighest = Color(0xFF1F2833),
+    outline = Color(0xFF2E3744),
+    outlineVariant = Color(0xFF1E2631),
     error = Danger,
 )
 
@@ -104,7 +143,7 @@ fun PYTheme(p: Prefs, content: @Composable () -> Unit) {
         )
     }
     ThemeState.accent = scheme.primary
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme, typography = PYType, shapes = PYShapes, content = content)
 }
 
 fun levelColor(f: Float): Color = when {

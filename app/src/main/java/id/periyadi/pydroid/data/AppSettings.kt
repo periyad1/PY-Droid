@@ -47,6 +47,8 @@ data class Prefs(
     val batteryGuard: Boolean = false,
     val chargeLimit: Int = 80,
     val tempLimit: Int = 42,
+    // --- Tools yang disematkan ---
+    val pinned: List<String> = listOf("FILES", "SPEED", "WIFI"),
 ) {
     val hasBackground: Boolean get() = bgVersion > 0
 }
@@ -76,6 +78,7 @@ object AppSettings {
             batteryGuard = sp.getBoolean("batteryGuard", false),
             chargeLimit = sp.getInt("chargeLimit", 80),
             tempLimit = sp.getInt("tempLimit", 42),
+            pinned = sp.getString("pinned", null)?.split(',')?.filter { it.isNotBlank() } ?: listOf("FILES", "SPEED", "WIFI"),
         )
         apply(ctx, p, save = false)
     }
@@ -106,6 +109,7 @@ object AppSettings {
                 .putBoolean("batteryGuard", p.batteryGuard)
                 .putInt("chargeLimit", p.chargeLimit)
                 .putInt("tempLimit", p.tempLimit)
+                .putString("pinned", p.pinned.joinToString(","))
                 .apply()
         }
     }
