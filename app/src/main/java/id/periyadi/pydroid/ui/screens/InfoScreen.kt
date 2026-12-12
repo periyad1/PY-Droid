@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.ui.screens
 
+import id.periyadi.pydroid.util.tr
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.hardware.Sensor
@@ -56,8 +57,8 @@ fun InfoScreen() {
         IconButton(onClick = {
             val cm = ctx.getSystemService(ClipboardManager::class.java)
             cm.setPrimaryClip(ClipData.newPlainText("PY-Droid info", DeviceInfo.asText(sections)))
-            Toast.makeText(ctx, "Info perangkat disalin", Toast.LENGTH_SHORT).show()
-        }) { Icon(Icons.Rounded.ContentCopy, "Salin semua") }
+            Toast.makeText(ctx, tr("Info perangkat disalin", "Device info copied"), Toast.LENGTH_SHORT).show()
+        }) { Icon(Icons.Rounded.ContentCopy, tr("Salin semua", "Copy all")) }
     }
 
     LazyColumn(
@@ -74,7 +75,7 @@ fun InfoScreen() {
         }
         item {
             SectionCard("Sensor (${sensors.size})", Icons.Rounded.Sensors) {
-                Hint("Ketuk sensor untuk melihat nilai live.")
+                Hint(tr("Ketuk sensor untuk melihat nilai live.", "Tap a sensor to see live values."))
                 sensors.forEachIndexed { i, s ->
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Column(
@@ -117,18 +118,18 @@ private fun SensorDialog(sm: SensorManager, sensor: Sensor, onClose: () -> Unit)
     }
     AlertDialog(
         onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text("Tutup") } },
+        confirmButton = { TextButton(onClick = onClose) { Text(tr("Tutup", "Close")) } },
         title = { Text(sensor.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                InfoRow("Tipe", typeName(sensor))
+                InfoRow(tr("Tipe", "Type"), typeName(sensor))
                 InfoRow("Vendor", sensor.vendor)
-                InfoRow("Rentang maks", String.format(Locale.US, "%.3f", sensor.maximumRange))
-                InfoRow("Resolusi", String.format(Locale.US, "%.5f", sensor.resolution))
-                InfoRow("Daya", String.format(Locale.US, "%.2f mA", sensor.power))
+                InfoRow(tr("Rentang maks", "Max range"), String.format(Locale.US, "%.3f", sensor.maximumRange))
+                InfoRow(tr("Resolusi", "Resolution"), String.format(Locale.US, "%.5f", sensor.resolution))
+                InfoRow(tr("Daya", "Power"), String.format(Locale.US, "%.2f mA", sensor.power))
                 HorizontalDivider()
                 if (values.isEmpty()) {
-                    Hint("Menunggu data… (sensor tertentu hanya mengirim data saat ada perubahan)")
+                    Hint(tr("Menunggu data… (sensor tertentu hanya mengirim data saat ada perubahan)", "Waiting for data… (some sensors only report when something changes)"))
                 } else {
                     values.take(6).forEachIndexed { i, v ->
                         Row {
@@ -148,26 +149,26 @@ private fun axis(type: Int, i: Int): String = when (type) {
     Sensor.TYPE_LIGHT -> if (i == 0) "Lux" else "#$i"
     Sensor.TYPE_PRESSURE -> if (i == 0) "hPa" else "#$i"
     Sensor.TYPE_PROXIMITY -> if (i == 0) "cm" else "#$i"
-    else -> "Nilai ${i + 1}"
+    else -> tr("Nilai ${i + 1}", "Value ${i + 1}")
 }
 
 private fun typeName(s: Sensor): String = when (s.type) {
-    Sensor.TYPE_ACCELEROMETER -> "Akselerometer"
-    Sensor.TYPE_GYROSCOPE -> "Giroskop"
+    Sensor.TYPE_ACCELEROMETER -> tr("Akselerometer", "Accelerometer")
+    Sensor.TYPE_GYROSCOPE -> tr("Giroskop", "Gyroscope")
     Sensor.TYPE_MAGNETIC_FIELD -> "Magnetometer"
-    Sensor.TYPE_LIGHT -> "Cahaya"
-    Sensor.TYPE_PROXIMITY -> "Jarak"
+    Sensor.TYPE_LIGHT -> tr("Cahaya", "Light")
+    Sensor.TYPE_PROXIMITY -> tr("Jarak", "Proximity")
     Sensor.TYPE_PRESSURE -> "Barometer"
-    Sensor.TYPE_GRAVITY -> "Gravitasi"
-    Sensor.TYPE_LINEAR_ACCELERATION -> "Akselerasi linear"
-    Sensor.TYPE_ROTATION_VECTOR -> "Vektor rotasi"
-    Sensor.TYPE_STEP_COUNTER -> "Penghitung langkah"
-    Sensor.TYPE_STEP_DETECTOR -> "Deteksi langkah"
-    Sensor.TYPE_HEART_RATE -> "Detak jantung"
-    Sensor.TYPE_AMBIENT_TEMPERATURE -> "Suhu ruang"
-    Sensor.TYPE_RELATIVE_HUMIDITY -> "Kelembapan"
-    Sensor.TYPE_SIGNIFICANT_MOTION -> "Gerak signifikan"
-    Sensor.TYPE_GAME_ROTATION_VECTOR -> "Rotasi (game)"
-    Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR -> "Rotasi geomagnetik"
+    Sensor.TYPE_GRAVITY -> tr("Gravitasi", "Gravity")
+    Sensor.TYPE_LINEAR_ACCELERATION -> tr("Akselerasi linear", "Linear acceleration")
+    Sensor.TYPE_ROTATION_VECTOR -> tr("Vektor rotasi", "Rotation vector")
+    Sensor.TYPE_STEP_COUNTER -> tr("Penghitung langkah", "Step counter")
+    Sensor.TYPE_STEP_DETECTOR -> tr("Deteksi langkah", "Step detector")
+    Sensor.TYPE_HEART_RATE -> tr("Detak jantung", "Heart rate")
+    Sensor.TYPE_AMBIENT_TEMPERATURE -> tr("Suhu ruang", "Ambient temperature")
+    Sensor.TYPE_RELATIVE_HUMIDITY -> tr("Kelembapan", "Humidity")
+    Sensor.TYPE_SIGNIFICANT_MOTION -> tr("Gerak signifikan", "Significant motion")
+    Sensor.TYPE_GAME_ROTATION_VECTOR -> tr("Rotasi (game)", "Game rotation")
+    Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR -> tr("Rotasi geomagnetik", "Geomagnetic rotation")
     else -> s.stringType.substringAfterLast('.')
 }

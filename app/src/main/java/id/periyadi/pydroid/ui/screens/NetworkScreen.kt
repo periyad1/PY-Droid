@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.ui.screens
 
+import id.periyadi.pydroid.util.tr
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -80,14 +81,14 @@ fun NetworkScreen() {
     ) {
         item {
             val s = live.snapshot
-            SectionCard("Kecepatan Live", Icons.Rounded.NetworkCheck) {
+            SectionCard(tr("Kecepatan Live", "Live Speed"), Icons.Rounded.NetworkCheck) {
                 Row {
                     Column(Modifier.weight(1f)) {
-                        Text("↓ Unduh", color = Accent, style = MaterialTheme.typography.labelMedium)
+                        Text(tr("↓ Unduh", "↓ Download"), color = Accent, style = MaterialTheme.typography.labelMedium)
                         Text(rate(s?.rxRate ?: 0), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("↑ Unggah", color = Violet, style = MaterialTheme.typography.labelMedium)
+                        Text(tr("↑ Unggah", "↑ Upload"), color = Violet, style = MaterialTheme.typography.labelMedium)
                         Text(rate(s?.txRate ?: 0), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
                 }
@@ -96,63 +97,63 @@ fun NetworkScreen() {
                     Sparkline(live.rx, Accent, max = mx, modifier = Modifier.fillMaxWidth().height(90.dp))
                     Sparkline(live.tx, Violet, max = mx, fill = false, modifier = Modifier.fillMaxWidth().height(90.dp))
                 }
-                Hint("Skala grafik: puncak ${rate(mx.toLong())} · 90 detik terakhir")
-                if (s != null) InfoRow("Total sejak nyala", "↓ ${s.rxTotal.bytes()}   ↑ ${s.txTotal.bytes()}")
+                Hint(tr("Skala grafik: puncak ${rate(mx.toLong())} · 90 detik terakhir", "Chart scale: peak ${rate(mx.toLong())} · last 90 seconds"))
+                if (s != null) InfoRow(tr("Total sejak nyala", "Total since boot"), "↓ ${s.rxTotal.bytes()}   ↑ ${s.txTotal.bytes()}")
             }
         }
 
         val d = details
         if (d != null) {
             item {
-                SectionCard("Koneksi", Icons.Rounded.Lan) {
+                SectionCard(tr("Koneksi", "Connection"), Icons.Rounded.Lan) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Dot(if (!d.connected) Danger else if (d.validated) Good else Warn)
                         Spacer(Modifier.width(8.dp))
                         Text(
                             when {
-                                !d.connected -> "Tidak terhubung"
+                                !d.connected -> tr("Tidak terhubung", "Not connected")
                                 d.validated -> "${d.type} · Internet OK"
-                                else -> "${d.type} · Tanpa akses internet"
+                                else -> tr("${d.type} · Tanpa akses internet", "${d.type} · No internet access")
                             },
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    InfoRow("Berbayar per kuota", if (d.metered) "Ya" else "Tidak")
-                    InfoRow("VPN", if (d.vpn) "Aktif" else "Tidak")
-                    if (d.downKbps > 0) InfoRow("Estimasi bandwidth", "↓ ${d.downKbps / 1000} Mbps  ↑ ${d.upKbps / 1000} Mbps")
-                    d.iface?.let { InfoRow("Antarmuka", it) }
-                    d.ips.forEachIndexed { i, ip -> InfoRow(if (i == 0) "Alamat IP" else "", ip) }
+                    InfoRow(tr("Berbayar per kuota", "Metered"), if (d.metered) "Ya" else tr("Tidak", "No"))
+                    InfoRow("VPN", if (d.vpn) tr("Aktif", "Active") else tr("Tidak", "No"))
+                    if (d.downKbps > 0) InfoRow(tr("Estimasi bandwidth", "Estimated bandwidth"), "↓ ${d.downKbps / 1000} Mbps  ↑ ${d.upKbps / 1000} Mbps")
+                    d.iface?.let { InfoRow(tr("Antarmuka", "Interface"), it) }
+                    d.ips.forEachIndexed { i, ip -> InfoRow(if (i == 0) tr("Alamat IP", "IP address") else "", ip) }
                     d.gateway?.let { InfoRow("Gateway", it) }
                     d.dns.forEachIndexed { i, dns -> InfoRow(if (i == 0) "DNS" else "", dns) }
-                    d.privateDns?.let { InfoRow("DNS pribadi", it) }
+                    d.privateDns?.let { InfoRow(tr("DNS pribadi", "Private DNS"), it) }
                     d.mtu?.let { InfoRow("MTU", "$it") }
                 }
             }
             d.wifi?.let { w ->
                 item {
                     SectionCard("Wi-Fi", Icons.Rounded.Wifi) {
-                        InfoRow("SSID", w.ssid ?: if (hasLoc) "(tersembunyi)" else "Perlu izin lokasi")
+                        InfoRow("SSID", w.ssid ?: if (hasLoc) tr("(tersembunyi)", "(hidden)") else tr("Perlu izin lokasi", "Needs location permission"))
                         w.bssid?.let { InfoRow("BSSID", it) }
-                        InfoRow("Sinyal", "${w.rssi} dBm · ${NetInfo.rssiQuality(w.rssi)}")
-                        InfoRow("Pita", "${NetInfo.band(w.freqMhz)} (${w.freqMhz} MHz)")
-                        w.standard?.let { InfoRow("Standar", it) }
-                        InfoRow("Kecepatan link", "${w.linkMbps} Mbps")
+                        InfoRow(tr("Sinyal", "Signal"), "${w.rssi} dBm · ${NetInfo.rssiQuality(w.rssi)}")
+                        InfoRow(tr("Pita", "Band"), "${NetInfo.band(w.freqMhz)} (${w.freqMhz} MHz)")
+                        w.standard?.let { InfoRow(tr("Standar", "Standard"), it) }
+                        InfoRow(tr("Kecepatan link", "Link speed"), "${w.linkMbps} Mbps")
                         if (w.txMbps != null || w.rxMbps != null) InfoRow("Link TX / RX", "${w.txMbps ?: "–"} / ${w.rxMbps ?: "–"} Mbps")
                         if (!hasLoc) {
-                            Hint("Android hanya memberi nama Wi-Fi (SSID) jika aplikasi punya izin lokasi. Izin ini tidak dipakai untuk melacak lokasi.")
+                            Hint(tr("Android hanya memberi nama Wi-Fi (SSID) jika aplikasi punya izin lokasi. Izin ini tidak dipakai untuk melacak lokasi.", "Android only reveals the Wi-Fi name (SSID) to apps with location permission. It is not used to track your location."))
                             FilledTonalButton(onClick = {
                                 locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                            }) { Text("Izinkan untuk menampilkan SSID") }
+                            }) { Text(tr("Izinkan untuk menampilkan SSID", "Allow to show SSID")) }
                         }
                     }
                 }
             }
             d.cell?.let { c ->
                 if (c.operator != null || c.dbm != null) item {
-                    SectionCard("Seluler", Icons.Rounded.SignalCellularAlt) {
+                    SectionCard(tr("Seluler", "Mobile"), Icons.Rounded.SignalCellularAlt) {
                         c.operator?.let { InfoRow("Operator", it) }
-                        c.level?.let { InfoRow("Level sinyal", "$it / 4") }
-                        c.dbm?.let { InfoRow("Kekuatan", "$it dBm") }
+                        c.level?.let { InfoRow(tr("Level sinyal", "Signal level"), "$it / 4") }
+                        c.dbm?.let { InfoRow(tr("Kekuatan", "Strength"), "$it dBm") }
                     }
                 }
             }

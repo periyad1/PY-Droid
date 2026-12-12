@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.util.tr
 import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,9 +30,11 @@ import kotlin.random.Random
 
 /* ------------------------------ SPEED TEST ------------------------------ */
 
-enum class Phase(val label: String) {
-    IDLE("Siap"), META("Menghubungkan…"), PING("Mengukur latensi…"),
-    DOWNLOAD("Mengukur unduh…"), UPLOAD("Mengukur unggah…"), DONE("Selesai"), ERROR("Gagal")
+enum class Phase(private val idL: String, private val enL: String) {
+    IDLE("Siap", "Ready"), META("Menghubungkan…", "Connecting…"), PING("Mengukur latensi…", "Measuring latency…"),
+    DOWNLOAD("Mengukur unduh…", "Measuring download…"), UPLOAD("Mengukur unggah…", "Measuring upload…"), DONE("Selesai", "Done"), ERROR("Gagal", "Failed");
+
+    val label: String get() = tr(idL, enL)
 }
 
 data class SpeedResult(val time: Long, val pingMs: Double?, val jitterMs: Double?, val down: Double?, val up: Double?, val server: String?)
@@ -209,7 +212,7 @@ object SpeedTest {
         workers.awaitAll()
         val end = SystemClock.elapsedRealtime()
         val b = bytes.get()
-        if (b == 0L) error("Tidak ada data yang terkirim — periksa koneksi internet")
+        if (b == 0L) error(tr("Tidak ada data yang terkirim — periksa koneksi internet", "No data transferred — check your internet connection"))
         if (warmBytes < 0) b * 8.0 / ((end - t0) / 1000.0) / 1e6
         else (b - warmBytes) * 8.0 / ((end - warmT).coerceAtLeast(1) / 1000.0) / 1e6
     }
@@ -242,7 +245,7 @@ object PingTool {
                 val ok = icmp(host, count)
                 if (!ok) tcp(host, count)
             } catch (e: Throwable) {
-                if (e !is kotlinx.coroutines.CancellationException) log("Gagal: ${e.message}")
+                if (e !is kotlinx.coroutines.CancellationException) log(tr("Gagal: ${e.message}", "Failed: ${e.message}"))
             } finally {
                 state.update { it.copy(running = false) }
             }
@@ -254,15 +257,15 @@ object PingTool {
         job = scope.launch {
             state.value = PingState(running = true, method = "DNS")
             try {
-                log("Resolusi DNS: $host")
+                log(tr("Resolusi DNS: $host", "DNS lookup: $host"))
                 val t0 = System.nanoTime()
                 val addrs = InetAddress.getAllByName(host)
                 val ms = (System.nanoTime() - t0) / 1e6
                 addrs.forEach { a -> log("  ${if (a is java.net.Inet6Address) "AAAA" else "A   "}  ${a.hostAddress}") }
-                log(String.format(java.util.Locale.US, "Selesai dalam %.1f ms (%d alamat)", ms, addrs.size))
-                log("Catatan: hasil bisa dari cache sistem; jalankan dua kali untuk membandingkan.")
+                log(String.format(java.util.Locale.US, tr("Selesai dalam %.1f ms (%d alamat)", "Done in %.1f ms (%d addresses)"), ms, addrs.size))
+                log(tr("Catatan: hasil bisa dari cache sistem; jalankan dua kali untuk membandingkan.", "Note: the result may come from the system cache; run twice to compare."))
             } catch (e: Throwable) {
-                if (e !is kotlinx.coroutines.CancellationException) log("Gagal resolusi: ${e.message}")
+                if (e !is kotlinx.coroutines.CancellationException) log(tr("Gagal resolusi: ${e.message}", "Lookup failed: ${e.message}"))
             } finally {
                 state.update { it.copy(running = false) }
             }
@@ -300,7 +303,7 @@ object PingTool {
         val code = p.waitFor()
         proc = null
         if (code == 2 && state.value.times.isEmpty()) {
-            log("ICMP tidak tersedia/ditolak, beralih ke TCP port 443…")
+            log(tr("ICMP tidak tersedia/ditolak, beralih ke TCP port 443…", "ICMP unavailable/blocked, switching to TCP port 443…"))
             return false
         }
         return gotAny
@@ -309,7 +312,7 @@ object PingTool {
     private suspend fun tcp(host: String, count: Int) {
         state.update { it.copy(method = "TCP:443") }
         val addr = InetAddress.getByName(host)
-        log("TCP ping ke ${addr.hostAddress}:443")
+        log(tr("TCP ping ke ${addr.hostAddress}:443", "TCP ping to ${addr.hostAddress}:443"))
         repeat(count) { i ->
             coroutineContext.ensureActive()
             state.update { it.copy(sent = it.sent + 1) }
@@ -322,7 +325,7 @@ object PingTool {
                     log(String.format(java.util.Locale.US, "seq=%d time=%.1f ms", i + 1, ms))
                 }
             } catch (e: Throwable) {
-                log("seq=${i + 1} gagal: ${e.message}")
+                log(tr("seq=${i + 1} gagal: ${e.message}", "seq=${i + 1} failed: ${e.message}"))
             }
             delay(500)
         }

@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.data
 
+import id.periyadi.pydroid.util.tr
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
@@ -51,13 +52,13 @@ object NetInfo {
         val lp = net?.let { cm.getLinkProperties(it) }
 
         val type = when {
-            caps == null -> "Tidak terhubung"
+            caps == null -> tr("Tidak terhubung", "Not connected")
             caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Seluler"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> tr("Seluler", "Mobile")
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "Bluetooth"
-            else -> "Lainnya"
+            else -> tr("Lainnya", "Other")
         }
 
         var wifi: WifiDetails? = null
@@ -120,14 +121,14 @@ object NetInfo {
             dns = lp?.dnsServers?.mapNotNull { it.hostAddress } ?: emptyList(),
             gateway = gateway,
             mtu = lp?.mtu?.takeIf { it > 0 },
-            privateDns = lp?.privateDnsServerName ?: if (lp?.isPrivateDnsActive == true) "Otomatis" else null,
+            privateDns = lp?.privateDnsServerName ?: if (lp?.isPrivateDnsActive == true) tr("Otomatis", "Automatic") else null,
             wifi = wifi,
             cell = cell,
         )
     }
 
     fun band(freq: Int): String = when {
-        freq in 2400..2500 -> "2,4 GHz"
+        freq in 2400..2500 -> tr("2,4 GHz", "2.4 GHz")
         freq in 4900..5900 -> "5 GHz"
         freq in 5925..7125 -> "6 GHz"
         freq > 0 -> "$freq MHz"
@@ -135,10 +136,10 @@ object NetInfo {
     }
 
     fun rssiQuality(rssi: Int): String = when {
-        rssi >= -55 -> "Sangat kuat"
-        rssi >= -67 -> "Kuat"
-        rssi >= -75 -> "Cukup"
-        rssi >= -85 -> "Lemah"
-        else -> "Sangat lemah"
+        rssi >= -55 -> tr("Sangat kuat", "Excellent")
+        rssi >= -67 -> tr("Kuat", "Good")
+        rssi >= -75 -> tr("Cukup", "Fair")
+        rssi >= -85 -> tr("Lemah", "Weak")
+        else -> tr("Sangat lemah", "Very weak")
     }
 }

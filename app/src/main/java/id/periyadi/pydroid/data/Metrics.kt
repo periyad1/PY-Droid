@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.data
 
+import id.periyadi.pydroid.util.tr
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -212,27 +213,27 @@ class Sampler(context: Context) {
         } else null
 
         val status = when (statusInt) {
-            BatteryManager.BATTERY_STATUS_CHARGING -> "Mengisi"
-            BatteryManager.BATTERY_STATUS_DISCHARGING -> "Tidak mengisi"
-            BatteryManager.BATTERY_STATUS_FULL -> "Penuh"
-            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Tidak mengisi (terhubung)"
-            else -> "Tidak diketahui"
+            BatteryManager.BATTERY_STATUS_CHARGING -> tr("Mengisi", "Charging")
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> tr("Tidak mengisi", "Discharging")
+            BatteryManager.BATTERY_STATUS_FULL -> tr("Penuh", "Full")
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> tr("Tidak mengisi (terhubung)", "Not charging (plugged in)")
+            else -> tr("Tidak diketahui", "Unknown")
         }
         val plugged = when (plugInt) {
-            BatteryManager.BATTERY_PLUGGED_AC -> "Adaptor AC"
+            BatteryManager.BATTERY_PLUGGED_AC -> tr("Adaptor AC", "AC adapter")
             BatteryManager.BATTERY_PLUGGED_USB -> "USB"
-            BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Nirkabel"
+            BatteryManager.BATTERY_PLUGGED_WIRELESS -> tr("Nirkabel", "Wireless")
             8 -> "Dock"
-            else -> "Tidak terhubung"
+            else -> tr("Tidak terhubung", "Not connected")
         }
         val health = when (healthInt) {
-            BatteryManager.BATTERY_HEALTH_GOOD -> "Baik"
-            BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Terlalu panas"
-            BatteryManager.BATTERY_HEALTH_DEAD -> "Rusak"
-            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Tegangan berlebih"
-            BatteryManager.BATTERY_HEALTH_COLD -> "Terlalu dingin"
-            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Gangguan"
-            else -> "Tidak diketahui"
+            BatteryManager.BATTERY_HEALTH_GOOD -> tr("Baik", "Good")
+            BatteryManager.BATTERY_HEALTH_OVERHEAT -> tr("Terlalu panas", "Overheating")
+            BatteryManager.BATTERY_HEALTH_DEAD -> tr("Rusak", "Dead")
+            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> tr("Tegangan berlebih", "Over voltage")
+            BatteryManager.BATTERY_HEALTH_COLD -> tr("Terlalu dingin", "Too cold")
+            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> tr("Gangguan", "Failure")
+            else -> tr("Tidak diketahui", "Unknown")
         }
         return BatteryInfo(
             levelPct = pctLevel,
@@ -252,13 +253,13 @@ class Sampler(context: Context) {
 
 fun thermalLabel(status: Int): String = when (status) {
     PowerManager.THERMAL_STATUS_NONE -> "Normal"
-    PowerManager.THERMAL_STATUS_LIGHT -> "Hangat ringan"
-    PowerManager.THERMAL_STATUS_MODERATE -> "Hangat sedang"
-    PowerManager.THERMAL_STATUS_SEVERE -> "Panas (throttling)"
-    PowerManager.THERMAL_STATUS_CRITICAL -> "Kritis"
-    PowerManager.THERMAL_STATUS_EMERGENCY -> "Darurat"
-    PowerManager.THERMAL_STATUS_SHUTDOWN -> "Akan mati"
-    else -> "Tidak diketahui"
+    PowerManager.THERMAL_STATUS_LIGHT -> tr("Hangat ringan", "Slightly warm")
+    PowerManager.THERMAL_STATUS_MODERATE -> tr("Hangat sedang", "Warm")
+    PowerManager.THERMAL_STATUS_SEVERE -> tr("Panas (throttling)", "Hot (throttling)")
+    PowerManager.THERMAL_STATUS_CRITICAL -> tr("Kritis", "Critical")
+    PowerManager.THERMAL_STATUS_EMERGENCY -> tr("Darurat", "Emergency")
+    PowerManager.THERMAL_STATUS_SHUTDOWN -> tr("Akan mati", "Shutting down")
+    else -> tr("Tidak diketahui", "Unknown")
 }
 
 data class LiveState(

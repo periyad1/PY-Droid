@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.data
 
+import id.periyadi.pydroid.util.tr
 import android.app.ActivityManager
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
@@ -55,25 +56,25 @@ object DeviceInfo {
         } catch (_: Throwable) { null }
 
         out += InfoSection(
-            "Perangkat", listOfNotNull(
-                deviceName?.let { "Nama" to it },
+            tr("Perangkat", "Device"), listOfNotNull(
+                deviceName?.let { tr("Nama", "Name") to it },
                 "Model" to Build.MODEL,
-                "Produsen" to Build.MANUFACTURER.replaceFirstChar { it.uppercase() },
-                "Kode produk" to Build.PRODUCT,
+                tr("Produsen", "Manufacturer") to Build.MANUFACTURER.replaceFirstChar { it.uppercase() },
+                tr("Kode produk", "Product code") to Build.PRODUCT,
                 "Device" to Build.DEVICE,
                 "Board" to Build.BOARD,
             )
         )
 
         out += InfoSection(
-            "Sistem", listOfNotNull(
+            tr("Sistem", "System"), listOfNotNull(
                 "Android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                 oneUi()?.let { "One UI" to it },
-                "Patch keamanan" to Build.VERSION.SECURITY_PATCH,
+                tr("Patch keamanan", "Security patch") to Build.VERSION.SECURITY_PATCH,
                 "Build" to Build.DISPLAY,
                 "Kernel" to (System.getProperty("os.version") ?: "–"),
                 "Bootloader" to Build.BOOTLOADER,
-                "Waktu nyala" to duration(SystemClock.elapsedRealtime()),
+                tr("Waktu nyala", "Uptime") to duration(SystemClock.elapsedRealtime()),
                 "Java VM" to (System.getProperty("java.vm.version")?.let { "ART $it" } ?: "–"),
             )
         )
@@ -82,10 +83,10 @@ object DeviceInfo {
         val maxes = (0 until cores).map { Sys.readLong("/sys/devices/system/cpu/cpu$it/cpufreq/cpuinfo_max_freq") }
         val clusters = maxes.filterNotNull().groupingBy { it }.eachCount().toSortedMap(compareByDescending { it })
         out += InfoSection(
-            "Prosesor", listOfNotNull(
+            tr("Prosesor", "Processor"), listOfNotNull(
                 "Chipset" to socName(),
-                "Jumlah inti" to "$cores",
-                if (clusters.isNotEmpty()) "Klaster" to clusters.entries.joinToString("  ·  ") { "${it.value}× ${ghz(it.key)}" } else null,
+                tr("Jumlah inti", "Cores") to "$cores",
+                if (clusters.isNotEmpty()) tr("Klaster", "Clusters") to clusters.entries.joinToString("  ·  ") { "${it.value}× ${ghz(it.key)}" } else null,
                 "ABI" to Build.SUPPORTED_ABIS.joinToString(", "),
             )
         )
@@ -94,11 +95,11 @@ object DeviceInfo {
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val st = StatFs(Environment.getDataDirectory().path)
         out += InfoSection(
-            "Memori & Penyimpanan", listOf(
-                "RAM (terbaca sistem)" to mi.totalMem.bytes(),
-                "Kelas memori app" to "${am.memoryClass} MB (besar: ${am.largeMemoryClass} MB)",
-                "Penyimpanan internal" to st.totalBytes.bytes(),
-                "Tersedia" to st.availableBytes.bytes(),
+            tr("Memori & Penyimpanan", "Memory & Storage"), listOf(
+                tr("RAM (terbaca sistem)", "RAM (reported by system)") to mi.totalMem.bytes(),
+                tr("Kelas memori app", "App memory class") to tr("${am.memoryClass} MB (besar: ${am.largeMemoryClass} MB)", "${am.memoryClass} MB (large: ${am.largeMemoryClass} MB)"),
+                tr("Penyimpanan internal", "Internal storage") to st.totalBytes.bytes(),
+                tr("Tersedia", "Available") to st.availableBytes.bytes(),
             )
         )
 
@@ -112,17 +113,17 @@ object DeviceInfo {
             val rates = modes.map { it.refreshRate.toInt() }.distinct().sorted()
             val hdr = display.hdrCapabilities?.supportedHdrTypes?.map {
                 when (it) {
-                    1 -> "Dolby Vision"; 2 -> "HDR10"; 3 -> "HLG"; 4 -> "HDR10+"; else -> "Tipe $it"
+                    1 -> "Dolby Vision"; 2 -> "HDR10"; 3 -> "HLG"; 4 -> "HDR10+"; else -> tr("Tipe $it", "Type $it")
                 }
             } ?: emptyList()
             val dm = ctx.resources.displayMetrics
             out += InfoSection(
-                "Layar", listOfNotNull(
-                    "Resolusi aktif" to "${bounds.width()} × ${bounds.height()} px",
-                    maxMode?.let { "Resolusi maksimum" to "${it.physicalWidth} × ${it.physicalHeight} px" },
-                    "Kepadatan" to "${dm.densityDpi} dpi",
-                    "Refresh rate sekarang" to "${display.refreshRate.toInt()} Hz",
-                    if (rates.isNotEmpty()) "Refresh rate didukung" to rates.joinToString(", ") { "$it Hz" } else null,
+                tr("Layar", "Display"), listOfNotNull(
+                    tr("Resolusi aktif", "Active resolution") to "${bounds.width()} × ${bounds.height()} px",
+                    maxMode?.let { tr("Resolusi maksimum", "Maximum resolution") to "${it.physicalWidth} × ${it.physicalHeight} px" },
+                    tr("Kepadatan", "Density") to "${dm.densityDpi} dpi",
+                    tr("Refresh rate sekarang", "Current refresh rate") to "${display.refreshRate.toInt()} Hz",
+                    if (rates.isNotEmpty()) tr("Refresh rate didukung", "Supported refresh rates") to rates.joinToString(", ") { "$it Hz" } else null,
                     if (hdr.isNotEmpty()) "HDR" to hdr.joinToString(", ") else null,
                 )
             )
@@ -134,16 +135,16 @@ object DeviceInfo {
             val rows = cam.cameraIdList.mapNotNull { id ->
                 val c = cam.getCameraCharacteristics(id)
                 val facing = when (c.get(CameraCharacteristics.LENS_FACING)) {
-                    CameraCharacteristics.LENS_FACING_FRONT -> "Depan"
-                    CameraCharacteristics.LENS_FACING_BACK -> "Belakang"
-                    else -> "Eksternal"
+                    CameraCharacteristics.LENS_FACING_FRONT -> tr("Depan", "Front")
+                    CameraCharacteristics.LENS_FACING_BACK -> tr("Belakang", "Back")
+                    else -> tr("Eksternal", "External")
                 }
                 val px = c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
                 val mp = if (px != null) String.format(Locale.US, "%.1f MP", px.width * px.height / 1_000_000.0) else "–"
                 val focal = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()
-                "Kamera $id" to ("$facing · $mp" + (focal?.let { String.format(Locale.US, " · f=%.1f mm", it) } ?: ""))
+                tr("Kamera $id", "Camera $id") to ("$facing · $mp" + (focal?.let { String.format(Locale.US, " · f=%.1f mm", it) } ?: ""))
             }
-            if (rows.isNotEmpty()) out += InfoSection("Kamera (yang dibuka sistem untuk aplikasi)", rows)
+            if (rows.isNotEmpty()) out += InfoSection(tr("Kamera (yang dibuka sistem untuk aplikasi)", "Cameras (exposed to apps by the system)"), rows)
         } catch (_: Throwable) {
         }
 
@@ -151,7 +152,7 @@ object DeviceInfo {
     }
 
     fun asText(sections: List<InfoSection>): String = buildString {
-        appendLine("PY-Droid — Info perangkat")
+        appendLine(tr("PY-Droid — Info perangkat", "PY-Droid — Device info"))
         sections.forEach { s ->
             appendLine()
             appendLine("[${s.title}]")

@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.ui.screens
 
+import id.periyadi.pydroid.util.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +61,7 @@ fun DashboardScreen() {
     val st by LiveMetrics.state.collectAsStateWithLifecycle()
     val s = st.snapshot
     if (s == null) {
-        LoadingBox("Membaca sensor…")
+        LoadingBox(tr("Membaca sensor…", "Reading sensors…"))
         return
     }
     LazyColumn(
@@ -69,8 +70,8 @@ fun DashboardScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            SectionCard("Ringkasan", Icons.Rounded.Speed, trailing = {
-                Text("Nyala ${duration(s.uptimeMs)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SectionCard(tr("Ringkasan", "Overview"), Icons.Rounded.Speed, trailing = {
+                Text(tr("Nyala ${duration(s.uptimeMs)}", "Up ${duration(s.uptimeMs)}"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     RingGauge(s.cpuLoad, "CPU*", s.cpuLoad?.let { pct(it) } ?: "–", levelColor(s.cpuLoad ?: 0f))
@@ -78,7 +79,7 @@ fun DashboardScreen() {
                     RingGauge(s.storageUsedFrac, "Storage", pct(s.storageUsedFrac), levelColor(s.storageUsedFrac))
                     val b = s.battery
                     RingGauge(
-                        b.levelPct / 100f, "Baterai", "${b.levelPct}%",
+                        b.levelPct / 100f, tr("Baterai", "Battery"), "${b.levelPct}%",
                         when {
                             b.charging -> Good
                             b.levelPct <= 15 -> Danger
@@ -99,10 +100,10 @@ fun DashboardScreen() {
 
 @Composable
 private fun CpuCard(s: Snapshot, hist: List<Float>) {
-    SectionCard("Prosesor", Icons.Rounded.Memory) {
+    SectionCard(tr("Prosesor", "Processor"), Icons.Rounded.Memory) {
         InfoRow("Chipset", DeviceInfo.socName())
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Beban (estimasi)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(tr("Beban (estimasi)", "Load (estimated)"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(s.cpuLoad?.let { pct(it) } ?: "–", fontWeight = FontWeight.Bold, color = levelColor(s.cpuLoad ?: 0f))
         }
         Sparkline(hist, Accent, max = 1f)
@@ -121,32 +122,32 @@ private fun CpuCard(s: Snapshot, hist: List<Float>) {
                 )
             }
         }
-        Hint("*Android 8+ menutup akses statistik CPU untuk aplikasi biasa, jadi beban diperkirakan dari frekuensi tiap inti.")
+        Hint(tr("*Android 8+ menutup akses statistik CPU untuk aplikasi biasa, jadi beban diperkirakan dari frekuensi tiap inti.", "*Android 8+ blocks CPU statistics for regular apps, so load is estimated from each core's frequency."))
     }
 }
 
 @Composable
 private fun MemoryCard(s: Snapshot, hist: List<Float>) {
-    SectionCard("Memori & Penyimpanan", Icons.Rounded.SdStorage) {
+    SectionCard(tr("Memori & Penyimpanan", "Memory & Storage"), Icons.Rounded.SdStorage) {
         val used = s.ramTotal - s.ramAvail
         Row { Text("RAM", modifier = Modifier.weight(1f)); Text("${used.bytes()} / ${s.ramTotal.bytes()}", fontWeight = FontWeight.SemiBold) }
         UsageBar(s.ramUsedFrac, levelColor(s.ramUsedFrac))
         Sparkline(hist, Accent2, max = 1f, modifier = Modifier.fillMaxWidth().height(40.dp))
-        InfoRow("Tersedia", s.ramAvail.bytes())
-        InfoRow("Batas memori rendah", s.ramThreshold.bytes())
-        if (s.lowMemory) Text("Memori sedang rendah — sistem akan menutup aplikasi latar.", color = Warn, style = MaterialTheme.typography.bodySmall)
+        InfoRow(tr("Tersedia", "Available"), s.ramAvail.bytes())
+        InfoRow(tr("Batas memori rendah", "Low-memory threshold"), s.ramThreshold.bytes())
+        if (s.lowMemory) Text(tr("Memori sedang rendah — sistem akan menutup aplikasi latar.", "Memory is low — the system will close background apps."), color = Warn, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(4.dp))
         val sUsed = s.storageTotal - s.storageFree
-        Row { Text("Penyimpanan", modifier = Modifier.weight(1f)); Text("${sUsed.bytes()} / ${s.storageTotal.bytes()}", fontWeight = FontWeight.SemiBold) }
+        Row { Text(tr("Penyimpanan", "Storage"), modifier = Modifier.weight(1f)); Text("${sUsed.bytes()} / ${s.storageTotal.bytes()}", fontWeight = FontWeight.SemiBold) }
         UsageBar(s.storageUsedFrac, levelColor(s.storageUsedFrac))
-        InfoRow("Kosong", s.storageFree.bytes())
+        InfoRow(tr("Kosong", "Free"), s.storageFree.bytes())
     }
 }
 
 @Composable
 private fun BatteryCard(s: Snapshot, temps: List<Float>) {
     val b = s.battery
-    SectionCard("Baterai", Icons.Rounded.BatteryChargingFull) {
+    SectionCard(tr("Baterai", "Battery"), Icons.Rounded.BatteryChargingFull) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("${b.levelPct}%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(10.dp))
@@ -154,25 +155,25 @@ private fun BatteryCard(s: Snapshot, temps: List<Float>) {
             Text("${f1(b.tempC)}°C", style = MaterialTheme.typography.titleMedium, color = tempColor(b.tempC))
         }
         Sparkline(temps, Warn, modifier = Modifier.fillMaxWidth().height(40.dp), max = 50f)
-        InfoRow("Sumber daya", b.plugged)
-        InfoRow("Kesehatan", b.health)
-        InfoRow("Tegangan", "${b.voltageMv} mV")
+        InfoRow(tr("Sumber daya", "Power source"), b.plugged)
+        InfoRow(tr("Kesehatan", "Health"), b.health)
+        InfoRow(tr("Tegangan", "Voltage"), "${b.voltageMv} mV")
         b.currentMa?.let { ma ->
             val w = abs(ma) / 1000.0 * (b.voltageMv / 1000.0)
             InfoRow(
-                "Arus", "${if (ma > 0) "+" else ""}$ma mA  (${f1(w)} W)",
+                tr("Arus", "Current"), "${if (ma > 0) "+" else ""}$ma mA  (${f1(w)} W)",
                 if (ma > 0) Good else MaterialTheme.colorScheme.onSurface,
             )
         }
-        b.chargeCounterMah?.let { InfoRow("Muatan tersisa", "$it mAh") }
-        b.cycleCount?.let { InfoRow("Siklus pengisian", "$it") }
-        InfoRow("Teknologi", b.technology)
+        b.chargeCounterMah?.let { InfoRow(tr("Muatan tersisa", "Remaining charge"), "$it mAh") }
+        b.cycleCount?.let { InfoRow(tr("Siklus pengisian", "Charge cycles"), "$it") }
+        InfoRow(tr("Teknologi", "Technology"), b.technology)
     }
 }
 
 @Composable
 private fun ThermalCard(s: Snapshot) {
-    SectionCard("Suhu & Throttling", Icons.Rounded.Thermostat) {
+    SectionCard(tr("Suhu & Throttling", "Temperature & Throttling"), Icons.Rounded.Thermostat) {
         val color = when {
             s.thermalStatus >= 3 -> Danger
             s.thermalStatus >= 1 -> Warn
@@ -181,33 +182,33 @@ private fun ThermalCard(s: Snapshot) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Dot(color)
             Spacer(Modifier.width(8.dp))
-            Text("Status termal: ${thermalLabel(s.thermalStatus)}", fontWeight = FontWeight.SemiBold)
+            Text(tr("Status termal: ${thermalLabel(s.thermalStatus)}", "Thermal status: ${thermalLabel(s.thermalStatus)}"), fontWeight = FontWeight.SemiBold)
         }
         s.thermalHeadroom?.let { h ->
-            Row { Text("Jarak ke throttling", modifier = Modifier.weight(1f)); Text(pct((1f - h).coerceIn(0f, 1f)) + " sisa") }
+            Row { Text(tr("Jarak ke throttling", "Headroom to throttling"), modifier = Modifier.weight(1f)); Text(pct((1f - h).coerceIn(0f, 1f)) + tr(" sisa", " left")) }
             UsageBar(h.coerceIn(0f, 1f), levelColor(h))
         }
-        InfoRow("Baterai", "${f1(s.battery.tempC)}°C")
+        InfoRow(tr("Baterai", "Battery"), "${f1(s.battery.tempC)}°C")
         if (s.thermalZones.isNotEmpty()) {
             s.thermalZones.sortedByDescending { it.tempC }.take(10).forEach { z ->
                 InfoRow(z.name, "${f1(z.tempC)}°C", tempColor(z.tempC))
             }
         } else {
-            Hint("Sensor suhu internal (CPU/GPU/modem) dikunci oleh One UI untuk aplikasi tanpa root. Yang terbaca: suhu baterai dan status termal sistem.")
+            Hint(tr("Sensor suhu internal (CPU/GPU/modem) dikunci oleh One UI untuk aplikasi tanpa root. Yang terbaca: suhu baterai dan status termal sistem.", "Internal temperature sensors (CPU/GPU/modem) are locked by One UI for non-root apps. Available: battery temperature and system thermal status."))
         }
     }
 }
 
 @Composable
 private fun NetMiniCard(s: Snapshot, rx: List<Float>, tx: List<Float>) {
-    SectionCard("Lalu Lintas Jaringan", Icons.Rounded.SwapVert) {
+    SectionCard(tr("Lalu Lintas Jaringan", "Network Traffic"), Icons.Rounded.SwapVert) {
         Row {
             Column(Modifier.weight(1f)) {
-                Text("↓ Unduh", color = Accent, style = MaterialTheme.typography.labelMedium)
+                Text(tr("↓ Unduh", "↓ Download"), color = Accent, style = MaterialTheme.typography.labelMedium)
                 Text(rate(s.rxRate), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             }
             Column(Modifier.weight(1f)) {
-                Text("↑ Unggah", color = Violet, style = MaterialTheme.typography.labelMedium)
+                Text(tr("↑ Unggah", "↑ Upload"), color = Violet, style = MaterialTheme.typography.labelMedium)
                 Text(rate(s.txRate), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
             }
         }
@@ -216,7 +217,7 @@ private fun NetMiniCard(s: Snapshot, rx: List<Float>, tx: List<Float>) {
             Sparkline(rx, Accent, max = mx)
             Sparkline(tx, Violet, max = mx, fill = false)
         }
-        InfoRow("Total sejak nyala", "↓ ${s.rxTotal.bytes()}   ↑ ${s.txTotal.bytes()}")
+        InfoRow(tr("Total sejak nyala", "Total since boot"), "↓ ${s.rxTotal.bytes()}   ↑ ${s.txTotal.bytes()}")
     }
 }
 

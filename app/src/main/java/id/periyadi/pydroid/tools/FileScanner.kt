@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.util.tr
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Environment
@@ -15,9 +16,11 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
-enum class FileCategory(val label: String) {
-    IMAGES("Gambar"), VIDEO("Video"), AUDIO("Audio"), DOCS("Dokumen"),
-    APK("APK"), ARCHIVES("Arsip"), OTHER("Lainnya");
+enum class FileCategory(private val idL: String, private val enL: String) {
+    IMAGES("Gambar", "Images"), VIDEO("Video", "Video"), AUDIO("Audio", "Audio"), DOCS("Dokumen", "Documents"),
+    APK("APK", "APK"), ARCHIVES("Arsip", "Archives"), OTHER("Lainnya", "Other");
+
+    val label: String get() = tr(idL, enL)
 
     companion object {
         private val map = HashMap<String, FileCategory>().apply {
@@ -105,7 +108,7 @@ object Cleaner {
                 if (f.isDirectory) stack.addLast(f)
                 else files.add(FEntry(f.absolutePath, f.length(), f.lastModified()))
             }
-            if (dirs % 200 == 0) progress.value = "Memindai… ${files.size} file di $dirs folder"
+            if (dirs % 200 == 0) progress.value = tr("Memindai… ${files.size} file di $dirs folder", "Scanning… ${files.size} files in $dirs folders")
         }
 
         val cats = HashMap<FileCategory, Long>()
@@ -132,7 +135,7 @@ object Cleaner {
         for (group in bySize) {
             coroutineContext.ensureActive()
             val byPartial = group.groupBy { done++; partialHash(it) }.filterKeys { it != null }.values.filter { it.size > 1 }
-            progress.value = "Mencari duplikat… $done/$candidates"
+            progress.value = tr("Mencari duplikat… $done/$candidates", "Finding duplicates… $done/$candidates")
             for (pg in byPartial) {
                 val byFull = pg.groupBy { fullHash(it) }.filterKeys { it != null }.values.filter { it.size > 1 }
                 byFull.forEach { g -> dupGroups.add(g.sortedByDescending { it.modified }) }

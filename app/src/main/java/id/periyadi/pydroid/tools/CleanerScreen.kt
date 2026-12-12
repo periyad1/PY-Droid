@@ -1,5 +1,23 @@
 package id.periyadi.pydroid.tools
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import id.periyadi.pydroid.util.tr
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -85,7 +103,7 @@ private val catColors = mapOf(
     FileCategory.OTHER to Color(0xFF6B7380),
 )
 
-private enum class CTab(val label: String) { LARGE("File besar"), DUP("Duplikat"), OLD("Unduhan lama"), APK("APK"), EMPTY("Folder kosong") }
+private enum class CTab(private val idL: String, private val enL: String) { LARGE("File besar", "Large files"), DUP("Duplikat", "Duplicates"), OLD("Unduhan lama", "Old downloads"), APK("APK", "APK"), EMPTY("Folder kosong", "Empty folders"); val label: String get() = tr(idL, enL) }
 
 private fun hasAllFiles(): Boolean = Environment.isExternalStorageManager()
 
@@ -125,14 +143,14 @@ fun CleanerScreen() {
 
     if (!granted) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionCard("Izin dibutuhkan", Icons.Rounded.Lock) {
-                Text("Untuk memindai file besar, duplikat, dan sisa unduhan, PY-Droid perlu izin \"Akses semua file\".")
-                Hint("Pemindaian berjalan sepenuhnya di HP. Tidak ada file yang dikirim ke mana pun, dan tidak ada yang dihapus tanpa konfirmasi Anda.")
-                Button(onClick = { openAllFilesSetting(ctx) }) { Text("Buka pengaturan izin") }
+            SectionCard(tr("Izin dibutuhkan", "Permission required"), Icons.Rounded.Lock) {
+                Text(tr("Untuk memindai file besar, duplikat, dan sisa unduhan, PY-Droid perlu izin \"Akses semua file\".", "To scan for large files, duplicates and leftover downloads, PY-Droid needs \"All files access\"."))
+                Hint(tr("Pemindaian berjalan sepenuhnya di HP. Tidak ada file yang dikirim ke mana pun, dan tidak ada yang dihapus tanpa konfirmasi Anda.", "Scanning runs entirely on the phone. No files are sent anywhere, and nothing is deleted without your confirmation."))
+                Button(onClick = { openAllFilesSetting(ctx) }) { Text(tr("Buka pengaturan izin", "Open permission settings")) }
             }
-            SectionCard("Cache aplikasi lain", Icons.Rounded.CleaningServices) {
-                Hint("Sejak Android 11, aplikasi pihak ketiga tidak bisa menghapus cache aplikasi lain. Gunakan menu pembersih bawaan Samsung:")
-                FilledTonalButton(onClick = { openStorageCleanup(ctx) }) { Text("Buka pembersih penyimpanan sistem") }
+            SectionCard(tr("Cache aplikasi lain", "Other apps' cache"), Icons.Rounded.CleaningServices) {
+                Hint(tr("Sejak Android 11, aplikasi pihak ketiga tidak bisa menghapus cache aplikasi lain. Gunakan menu pembersih bawaan Samsung:", "Since Android 11, third-party apps cannot clear other apps' cache. Use Samsung's built-in cleaner:"))
+                FilledTonalButton(onClick = { openStorageCleanup(ctx) }) { Text(tr("Buka pembersih penyimpanan sistem", "Open system storage cleaner")) }
             }
         }
         return
@@ -159,9 +177,9 @@ fun CleanerScreen() {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                SectionCard("Penyimpanan", Icons.Rounded.FolderOpen) {
+                SectionCard(tr("Penyimpanan", "Storage"), Icons.Rounded.FolderOpen) {
                     val used = st.totalBytes - st.availableBytes
-                    Row { Text("Terpakai", Modifier.weight(1f)); Text("${used.bytes()} / ${st.totalBytes.bytes()}", fontWeight = FontWeight.SemiBold) }
+                    Row { Text(tr("Terpakai", "Used"), Modifier.weight(1f)); Text("${used.bytes()} / ${st.totalBytes.bytes()}", fontWeight = FontWeight.SemiBold) }
                     if (r != null) {
                         val total = st.totalBytes.toFloat()
                         StackedBar(FileCategory.entries.map { (r.categories[it] ?: 0L) / total to catColors.getValue(it) })
@@ -173,15 +191,15 @@ fun CleanerScreen() {
                                 Text(b.bytes(), style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        Hint("Sisa (${(used - r.totalBytes).coerceAtLeast(0).bytes()}) = sistem, aplikasi, dan data aplikasi yang tidak bisa dibaca dari luar.")
+                        Hint(tr("Sisa (${(used - r.totalBytes).coerceAtLeast(0).bytes()}) = sistem, aplikasi, dan data aplikasi yang tidak bisa dibaca dari luar.", "Remainder (${(used - r.totalBytes).coerceAtLeast(0).bytes()}) = system, apps and app data that cannot be read from outside."))
                     }
                     if (scanning) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Hint(progress.ifEmpty { "Memulai…" })
-                        OutlinedButton(onClick = { Cleaner.cancel() }) { Text("Batalkan") }
+                        Hint(progress.ifEmpty { tr("Memulai…", "Starting…") })
+                        OutlinedButton(onClick = { Cleaner.cancel() }) { Text(tr("Batalkan", "Cancel")) }
                     } else {
                         Button(onClick = { selected = emptySet(); Cleaner.scan() }) {
-                            Text(if (r == null) "Pindai penyimpanan" else "Pindai ulang")
+                            Text(if (r == null) tr("Pindai penyimpanan", "Scan storage") else tr("Pindai ulang", "Scan again"))
                         }
                     }
                 }
@@ -193,10 +211,10 @@ fun CleanerScreen() {
                         FilledTonalButton(onClick = {
                             ctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
                             cacheSize = Cleaner.dirSize(ctx.cacheDir)
-                        }) { Text("Bersihkan") }
-                        OutlinedButton(onClick = { openStorageCleanup(ctx) }) { Text("Cache app lain…") }
+                        }) { Text(tr("Bersihkan", "Clear")) }
+                        OutlinedButton(onClick = { openStorageCleanup(ctx) }) { Text(tr("Cache app lain…", "Other apps' cache…")) }
                     }
-                    Hint("Cache aplikasi lain hanya bisa dibersihkan lewat menu sistem (Android 11+).")
+                    Hint(tr("Cache aplikasi lain hanya bisa dibersihkan lewat menu sistem (Android 11+).", "Other apps' cache can only be cleared from the system menu (Android 11+)."))
                 }
             }
             if (r != null) {
@@ -219,27 +237,31 @@ fun CleanerScreen() {
                     }
                 }
                 item {
+                    Hint(tr("Ketuk file untuk membukanya dengan aplikasi yang sesuai. Centang kotak untuk memilih yang akan dihapus.",
+                        "Tap a file to open it in the matching app. Tick the box to select it for deletion."))
+                }
+                item {
                     Hint(
                         when (tab) {
-                            CTab.LARGE -> "File ≥ 100 MB, terbesar di atas."
-                            CTab.DUP -> "Isi file identik (dicek dengan hash). File terbaru di tiap grup tidak dipilih otomatis."
-                            CTab.OLD -> "File di folder Download yang tidak diubah > ${Cleaner.OLD_DAYS} hari."
-                            CTab.APK -> "File installer APK yang tertinggal. Aman dihapus jika aplikasinya sudah terpasang."
-                            CTab.EMPTY -> "Folder tanpa isi."
+                            CTab.LARGE -> tr("File ≥ 100 MB, terbesar di atas.", "Files ≥ 100 MB, largest first.")
+                            CTab.DUP -> tr("Isi file identik (dicek dengan hash). File terbaru di tiap grup tidak dipilih otomatis.", "Identical content (verified by hash). The newest file in each group is never auto-selected.")
+                            CTab.OLD -> tr("File di folder Download yang tidak diubah > ${Cleaner.OLD_DAYS} hari.", "Files in Download not modified for > ${Cleaner.OLD_DAYS} days.")
+                            CTab.APK -> tr("File installer APK yang tertinggal. Aman dihapus jika aplikasinya sudah terpasang.", "Leftover APK installers. Safe to delete if the app is already installed.")
+                            CTab.EMPTY -> tr("Folder tanpa isi.", "Folders with no content.")
                         }
                     )
                 }
                 if (tab == CTab.DUP && r.duplicates.isNotEmpty()) item {
                     TextButton(onClick = {
                         selected = selected + r.duplicates.flatMap { g -> g.drop(1).map { it.path } }
-                    }) { Text("Pilih semua salinan (sisakan 1 per grup)") }
+                    }) { Text(tr("Pilih semua salinan (sisakan 1 per grup)", "Select all copies (keep 1 per group)")) }
                 }
-                if (list.isEmpty()) item { Hint("Tidak ada item.") }
+                if (list.isEmpty()) item { Hint(tr("Tidak ada item.", "No items.")) }
                 when (tab) {
                     CTab.DUP -> r.duplicates.forEachIndexed { gi, g ->
                         item(key = "g$gi-${g.first().path}") {
                             Text(
-                                "Grup ${gi + 1} · ${g.size} file × ${g.first().size.bytes()}",
+                                tr("Grup ${gi + 1} · ${g.size} file × ${g.first().size.bytes()}", "Group ${gi + 1} · ${g.size} files × ${g.first().size.bytes()}"),
                                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(top = 6.dp),
                             )
@@ -250,12 +272,13 @@ fun CleanerScreen() {
                     }
                     CTab.EMPTY -> items(r.emptyDirs, key = { "e$it" }) { p ->
                         val on = p in selected
-                        Row(
-                            Modifier.fillMaxWidth().clickable { selected = if (on) selected - p else selected + p },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(on, { selected = if (it) selected + p else selected - p })
-                            Text(p.removePrefix(Cleaner.rootPath), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                p.removePrefix(Cleaner.rootPath), style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).clickable { FileOpener.open(ctx, p) }.padding(vertical = 10.dp),
+                            )
                         }
                     }
                     else -> {
@@ -272,12 +295,12 @@ fun CleanerScreen() {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("${selected.size} dipilih", fontWeight = FontWeight.SemiBold)
+                        Text(tr("${selected.size} dipilih", "${selected.size} selected"), fontWeight = FontWeight.SemiBold)
                         if (selBytes > 0) Text(selBytes.bytes(), style = MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick = { selected = emptySet() }) { Text("Batal") }
+                    TextButton(onClick = { selected = emptySet() }) { Text(tr("Batal", "Cancel")) }
                     Button(onClick = { confirm = true }, colors = ButtonDefaults.buttonColors(containerColor = Danger)) {
-                        Icon(Icons.Rounded.Delete, null); Spacer(Modifier.width(6.dp)); Text("Hapus")
+                        Icon(Icons.Rounded.Delete, null); Spacer(Modifier.width(6.dp)); Text(tr("Hapus", "Delete"))
                     }
                 }
             }
@@ -287,8 +310,8 @@ fun CleanerScreen() {
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("Hapus ${selected.size} item?") },
-            text = { Text("${if (selBytes > 0) selBytes.bytes() + " akan dibebaskan. " else ""}File yang dihapus tidak masuk ke Sampah dan tidak bisa dikembalikan.") },
+            title = { Text(tr("Hapus ${selected.size} item?", "Delete ${selected.size} items?")) },
+            text = { Text(tr("${if (selBytes > 0) selBytes.bytes() + " akan dibebaskan. " else ""}File yang dihapus tidak masuk ke Sampah dan tidak bisa dikembalikan.", "${if (selBytes > 0) selBytes.bytes() + " will be freed. " else ""}Deleted files do not go to the Recycle bin and cannot be restored.")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
@@ -297,32 +320,82 @@ fun CleanerScreen() {
                         val (n, freed) = withContext(Dispatchers.IO) { Cleaner.delete(ctx, toDelete) }
                         selected = emptySet()
                         deleteTick++
-                        Toast.makeText(ctx, "$n item dihapus · ${freed.bytes()} dibebaskan", Toast.LENGTH_LONG).show()
+                        Toast.makeText(ctx, tr("$n item dihapus · ${freed.bytes()} dibebaskan", "$n items deleted · ${freed.bytes()} freed"), Toast.LENGTH_LONG).show()
                     }
-                }) { Text("Hapus permanen", color = Danger) }
+                }) { Text(tr("Hapus permanen", "Delete permanently"), color = Danger) }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Batal") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(tr("Batal", "Cancel")) } },
         )
     }
 }
 
 @Composable
 private fun FileRow(e: FEntry, checked: Boolean, onToggle: (Boolean) -> Unit) {
+    val ctx = LocalContext.current
+    val cat = remember(e.path) { FileCategory.of(e.name) }
     Row(
-        Modifier.fillMaxWidth().clickable { onToggle(!checked) },
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked, onToggle)
-        Column(Modifier.weight(1f)) {
-            Text(e.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier
+                .weight(1f)
+                .clickable { FileOpener.open(ctx, e.path) }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FileThumb(e.path, cat)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(e.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${e.folder} · ${ago(e.modified)}",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
-                "${e.folder} · ${ago(e.modified)}",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                e.size.bytes(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 8.dp, end = 4.dp),
             )
         }
-        Box(Modifier.padding(start = 8.dp)) {
-            Text(e.size.bytes(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun FileThumb(path: String, cat: FileCategory) {
+    val bmp by produceState<ImageBitmap?>(null, path) {
+        if (cat == FileCategory.IMAGES || cat == FileCategory.VIDEO) {
+            value = withContext(Dispatchers.IO) { FileOpener.thumbnail(path, cat)?.asImageBitmap() }
         }
     }
+    Box(
+        Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(catColors.getValue(cat).copy(alpha = 0.18f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val b = bmp
+        if (b != null) {
+            Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (cat == FileCategory.VIDEO) Icon(Icons.Rounded.PlayCircle, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        } else {
+            Icon(catIcon(cat), null, tint = catColors.getValue(cat), modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+private fun catIcon(c: FileCategory) = when (c) {
+    FileCategory.IMAGES -> Icons.Rounded.Image
+    FileCategory.VIDEO -> Icons.Rounded.Movie
+    FileCategory.AUDIO -> Icons.Rounded.MusicNote
+    FileCategory.DOCS -> Icons.Rounded.Description
+    FileCategory.APK -> Icons.Rounded.Android
+    FileCategory.ARCHIVES -> Icons.Rounded.FolderZip
+    FileCategory.OTHER -> Icons.AutoMirrored.Rounded.InsertDriveFile
 }

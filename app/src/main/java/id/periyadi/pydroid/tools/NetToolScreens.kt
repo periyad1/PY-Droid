@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.util.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +81,7 @@ fun SpeedTestScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            SectionCard("Uji Kecepatan Internet", Icons.Rounded.Speed) {
+            SectionCard(tr("Uji Kecepatan Internet", "Internet Speed Test"), Icons.Rounded.Speed) {
                 val track = MaterialTheme.colorScheme.surfaceVariant
                 Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.size(200.dp)) {
@@ -109,22 +110,22 @@ fun SpeedTestScreen() {
                 Row(Modifier.fillMaxWidth()) {
                     Metric("Ping", s.pingMs?.let { "${f1(it)} ms" }, Modifier.weight(1f))
                     Metric("Jitter", s.jitterMs?.let { "${f1(it)} ms" }, Modifier.weight(1f))
-                    Metric("↓ Unduh", s.downMbps?.mbps(), Modifier.weight(1f))
-                    Metric("↑ Unggah", s.upMbps?.mbps(), Modifier.weight(1f))
+                    Metric(tr("↓ Unduh", "↓ Download"), s.downMbps?.mbps(), Modifier.weight(1f))
+                    Metric(tr("↑ Unggah", "↑ Upload"), s.upMbps?.mbps(), Modifier.weight(1f))
                 }
                 s.server?.let { InfoRow("Server", it) }
-                s.ip?.let { InfoRow("IP publik", it) }
-                if (s.phase == Phase.ERROR) Text("Gagal: ${s.error}", color = Danger)
+                s.ip?.let { InfoRow(tr("IP publik", "Public IP"), it) }
+                if (s.phase == Phase.ERROR) Text(tr("Gagal: ${s.error}", "Failed: ${s.error}"), color = Danger)
                 if (busy) {
-                    Button(onClick = { SpeedTest.stop() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Danger)) { Text("Hentikan") }
+                    Button(onClick = { SpeedTest.stop() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Danger)) { Text(tr("Hentikan", "Stop")) }
                 } else {
-                    Button(onClick = { SpeedTest.start() }, modifier = Modifier.fillMaxWidth()) { Text(if (s.phase == Phase.IDLE) "Mulai uji" else "Uji lagi") }
+                    Button(onClick = { SpeedTest.start() }, modifier = Modifier.fillMaxWidth()) { Text(if (s.phase == Phase.IDLE) tr("Mulai uji", "Start test") else tr("Uji lagi", "Test again")) }
                 }
-                Hint("Satu kali uji memakai sekitar 50–400 MB kuota tergantung kecepatan (10 detik unduh + 10 detik unggah). Hati-hati di paket data seluler.")
+                Hint(tr("Satu kali uji memakai sekitar 50–400 MB kuota tergantung kecepatan (10 detik unduh + 10 detik unggah). Hati-hati di paket data seluler.", "One test uses roughly 50–400 MB depending on speed (10 s download + 10 s upload). Careful on mobile data."))
             }
         }
         if (s.history.isNotEmpty()) item {
-            SectionCard("Riwayat (sesi ini)", Icons.Rounded.History) {
+            SectionCard(tr("Riwayat (sesi ini)", "History (this session)"), Icons.Rounded.History) {
                 s.history.forEach { h ->
                     Column {
                         Text(dateTime(h.time), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -167,7 +168,7 @@ fun PingScreen() {
             SectionCard("Ping & DNS", Icons.Rounded.Router) {
                 OutlinedTextField(
                     value = host, onValueChange = { host = it.trim() }, singleLine = true,
-                    label = { Text("Host atau IP") }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(tr("Host atau IP", "Host or IP")) }, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     shape = RoundedCornerShape(14.dp),
                 )
@@ -177,15 +178,15 @@ fun PingScreen() {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Jumlah:", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("Jumlah:", "Count:"), style = MaterialTheme.typography.bodyMedium)
                     listOf(4, 10, 30).forEach { c -> FilterChip(count == c, { count = c }, label = { Text("$c") }) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (s.running) {
-                        Button(onClick = { PingTool.stop() }, colors = ButtonDefaults.buttonColors(containerColor = Danger)) { Text("Hentikan") }
+                        Button(onClick = { PingTool.stop() }, colors = ButtonDefaults.buttonColors(containerColor = Danger)) { Text(tr("Hentikan", "Stop")) }
                     } else {
                         Button(onClick = { if (host.isNotBlank()) PingTool.ping(host, count) }) { Text("Ping") }
-                        FilledTonalButton(onClick = { if (host.isNotBlank()) PingTool.dns(host) }) { Text("Uji DNS") }
+                        FilledTonalButton(onClick = { if (host.isNotBlank()) PingTool.dns(host) }) { Text(tr("Uji DNS", "DNS test")) }
                     }
                 }
             }
@@ -195,15 +196,15 @@ fun PingScreen() {
             val avg = t.average()
             val sd = sqrt(t.map { (it - avg) * (it - avg) }.average())
             val loss = if (s.sent > 0) ((s.sent - t.size).coerceAtLeast(0) * 100.0 / s.sent) else 0.0
-            SectionCard("Ringkasan (${s.method})", null) {
+            SectionCard(tr("Ringkasan (${s.method})", "Summary (${s.method})"), null) {
                 Sparkline(t.map { it.toFloat() }, if (avg < 60) Good else if (avg < 150) Warn else Danger, fill = false)
-                InfoRow("Min / rata-rata / maks", "${f1(t.min())} / ${f1(avg)} / ${f1(t.max())} ms")
-                InfoRow("Simpangan (jitter)", "${f1(sd)} ms")
-                InfoRow("Paket hilang", "${f1(loss)}%  (${t.size}/${s.sent})", if (loss > 0) Warn else Good)
+                InfoRow(tr("Min / rata-rata / maks", "Min / avg / max"), "${f1(t.min())} / ${f1(avg)} / ${f1(t.max())} ms")
+                InfoRow(tr("Simpangan (jitter)", "Deviation (jitter)"), "${f1(sd)} ms")
+                InfoRow(tr("Paket hilang", "Packet loss"), "${f1(loss)}%  (${t.size}/${s.sent})", if (loss > 0) Warn else Good)
             }
         }
         if (s.lines.isNotEmpty()) item {
-            SectionCard("Keluaran", Icons.Rounded.Terminal) {}
+            SectionCard(tr("Keluaran", "Output"), Icons.Rounded.Terminal) {}
         }
         items(s.lines) { l ->
             Text(l, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

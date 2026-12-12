@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.util.tr
 import android.app.AppOpsManager
 import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
@@ -184,7 +185,7 @@ object AppRepo {
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val cr = ctx.contentResolver
-        val uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Gagal membuat file")
+        val uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error(tr("Gagal membuat file", "Could not create file"))
         cr.openOutputStream(uri)!!.use { out ->
             if (!split) {
                 File(a.sourceDir).inputStream().use { it.copyTo(out, 256 * 1024) }

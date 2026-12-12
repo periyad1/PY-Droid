@@ -1,5 +1,30 @@
 package id.periyadi.pydroid
 
+import android.graphics.Color as AColor
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.periyadi.pydroid.data.AppSettings
+import id.periyadi.pydroid.data.Prefs
+import id.periyadi.pydroid.ui.screens.AboutScreen
+import id.periyadi.pydroid.ui.screens.SettingsScreen
+import id.periyadi.pydroid.ui.theme.isDark
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import id.periyadi.pydroid.util.tr
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -51,23 +76,30 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-enum class Tab(val label: String, val icon: ImageVector) {
-    DASH("Dasbor", Icons.Rounded.Speed),
-    NET("Jaringan", Icons.Rounded.NetworkCheck),
-    TOOLS("Tools", Icons.Rounded.Build),
-    INFO("Info", Icons.Rounded.PhoneAndroid),
+enum class Tab(private val idL: String, private val enL: String, val icon: ImageVector) {
+    DASH("Dasbor", "Dashboard", Icons.Rounded.Speed),
+    NET("Jaringan", "Network", Icons.Rounded.NetworkCheck),
+    TOOLS("Tools", "Tools", Icons.Rounded.Build),
+    INFO("Info", "Info", Icons.Rounded.PhoneAndroid);
+
+    val label: String get() = tr(idL, enL)
 }
 
-enum class Tool(val title: String) {
-    CLEANER("Pembersih & Analisis File"),
-    APPS("Manajer Aplikasi"),
-    SPEED("Speed Test"),
-    PING("Ping & DNS"),
+enum class Tool(private val idL: String, private val enL: String) {
+    CLEANER("Pembersih & Analisis File", "Cleaner & File Analysis"),
+    APPS("Manajer Aplikasi", "App Manager"),
+    SPEED("Speed Test", "Speed Test"),
+    PING("Ping & DNS", "Ping & DNS"),
+    SETTINGS("Pengaturan", "Settings"),
+    ABOUT("Tentang PY-Droid", "About PY-Droid");
+
+    val title: String get() = tr(idL, enL)
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppSettings.init(this)
         enableEdgeToEdge()
         val sampler = Sampler(this)
         lifecycleScope.launch {
@@ -78,7 +110,42 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        setContent { PYTheme { AppRoot() } }
+        setContent {
+            val prefs by AppSettings.prefs.collectAsStateWithLifecycle()
+            PYTheme(prefs) {
+                val dark = isDark(prefs)
+                LaunchedEffect(dark) {
+                    val t = AColor.TRANSPARENT
+                    enableEdgeToEdge(
+                        statusBarStyle = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t),
+                        navigationBarStyle = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t),
+                    )
+                }
+                AppBackground(prefs, dark)
+                // Ganti bahasa/aksen → susun ulang seluruh UI agar semua teks & warna ikut berubah
+                key(prefs.lang, prefs.accent) { AppRoot() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppBackground(p: Prefs, dark: Boolean) {
+    val ctx = LocalContext.current
+    val base = if (dark) Color(0xFF0E1116) else Color(0xFFF3F5F8)
+    val bmp by produceState<ImageBitmap?>(null, p.bgVersion) {
+        value = if (p.hasBackground) withContext(Dispatchers.IO) { AppSettings.loadBackground(ctx)?.asImageBitmap() } else null
+    }
+    Box(Modifier.fillMaxSize().background(base)) {
+        val b = bmp
+        if (b != null) {
+            Image(
+                b, null,
+                modifier = Modifier.fillMaxSize().then(if (p.bgBlur) Modifier.blur(20.dp) else Modifier),
+                contentScale = ContentScale.Crop,
+            )
+            Box(Modifier.fillMaxSize().background(base.copy(alpha = p.bgDim)))
+        }
     }
 }
 
@@ -90,7 +157,7 @@ fun AppRoot() {
     BackHandler(enabled = tool != null) { tool = null }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
@@ -98,7 +165,7 @@ fun AppRoot() {
                         Text(tool?.title ?: "PY-Droid", fontWeight = FontWeight.Bold)
                         if (tool == null) {
                             Text(
-                                "Monitor & tools perangkat",
+                                tr("Monitor & tools perangkat", "Device monitor & tools"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -107,10 +174,19 @@ fun AppRoot() {
                 },
                 navigationIcon = {
                     if (tool != null) {
-                        IconButton(onClick = { tool = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Kembali") }
+                        IconButton(onClick = { tool = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Kembali", "Back")) }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                actions = {
+                    if (tool == null) {
+                        IconButton(onClick = { tool = Tool.SETTINGS }) { Icon(Icons.Rounded.Settings, tr("Pengaturan", "Settings")) }
+                        IconButton(onClick = { tool = Tool.ABOUT }) { Icon(Icons.Rounded.Info, tr("Tentang", "About")) }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent,
+                ),
             )
         },
         bottomBar = {
@@ -129,11 +205,13 @@ fun AppRoot() {
         },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
-            when (val current = tool) {
+            when (tool) {
                 Tool.CLEANER -> CleanerScreen()
                 Tool.APPS -> AppManagerScreen()
                 Tool.SPEED -> SpeedTestScreen()
                 Tool.PING -> PingScreen()
+                Tool.SETTINGS -> SettingsScreen()
+                Tool.ABOUT -> AboutScreen()
                 null -> when (tab) {
                     Tab.DASH -> DashboardScreen()
                     Tab.NET -> NetworkScreen()

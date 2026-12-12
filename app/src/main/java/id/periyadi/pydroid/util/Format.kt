@@ -35,27 +35,27 @@ fun duration(ms: Long): String {
     val h = (s % 86400) / 3600
     val m = (s % 3600) / 60
     return when {
-        d > 0 -> "${d}h ${h}j ${m}m"
-        h > 0 -> "${h}j ${m}m"
-        else -> "${m}m ${s % 60}d"
+        d > 0 -> tr("${d}h ${h}j ${m}m", "${d}d ${h}h ${m}m")
+        h > 0 -> tr("${h}j ${m}m", "${h}h ${m}m")
+        else -> tr("${m}m ${s % 60}d", "${m}m ${s % 60}s")
     }
 }
 
 fun dateTime(ms: Long): String =
-    SimpleDateFormat("d MMM yyyy HH:mm", Locale("id", "ID")).format(Date(ms))
+    SimpleDateFormat("d MMM yyyy HH:mm", Lang.locale).format(Date(ms))
 
 fun date(ms: Long): String =
-    SimpleDateFormat("d MMM yyyy", Locale("id", "ID")).format(Date(ms))
+    SimpleDateFormat("d MMM yyyy", Lang.locale).format(Date(ms))
 
 fun ago(ms: Long): String {
     if (ms <= 0) return "–"
     val diff = System.currentTimeMillis() - ms
     val min = diff / 60_000
     return when {
-        min < 1 -> "baru saja"
-        min < 60 -> "$min menit lalu"
-        min < 60 * 24 -> "${min / 60} jam lalu"
-        min < 60 * 24 * 60 -> "${min / (60 * 24)} hari lalu"
+        min < 1 -> tr("baru saja", "just now")
+        min < 60 -> tr("$min menit lalu", "$min min ago")
+        min < 60 * 24 -> tr("${min / 60} jam lalu", "${min / 60} h ago")
+        min < 60 * 24 * 60 -> tr("${min / (60 * 24)} hari lalu", "${min / (60 * 24)} days ago")
         else -> date(ms)
     }
 }

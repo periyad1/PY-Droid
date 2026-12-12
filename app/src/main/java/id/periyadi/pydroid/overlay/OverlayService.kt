@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.overlay
 
+import id.periyadi.pydroid.util.tr
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -193,7 +194,7 @@ class OverlayService : Service() {
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Overlay monitor", NotificationManager.IMPORTANCE_MIN).apply {
-                    description = "Notifikasi wajib saat overlay melayang aktif"
+                    description = tr("Notifikasi wajib saat overlay melayang aktif", "Required notification while the floating overlay is on")
                     setShowBadge(false)
                 },
             )
@@ -209,12 +210,12 @@ class OverlayService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_py)
-            .setContentTitle("Overlay PY-Droid aktif")
-            .setContentText("Ketuk overlay untuk membuka aplikasi · geser untuk memindahkan")
+            .setContentTitle(tr("Overlay PY-Droid aktif", "PY-Droid overlay is on"))
+            .setContentText(tr("Ketuk overlay untuk membuka aplikasi · geser untuk memindahkan", "Tap the overlay to open the app · drag to move it"))
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(open)
-            .addAction(0, "Matikan", stop)
+            .addAction(0, tr("Matikan", "Turn off"), stop)
             .build()
     }
 }

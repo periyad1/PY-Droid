@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.ui.screens
 
+import id.periyadi.pydroid.util.tr
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -87,10 +88,10 @@ fun ToolsScreen(onOpen: (Tool) -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { ToolCard(Icons.Rounded.CleaningServices, "Pembersih & Analisis File", "File besar, duplikat, unduhan lama, APK sisa, folder kosong") { onOpen(Tool.CLEANER) } }
-        item { ToolCard(Icons.Rounded.Apps, "Manajer Aplikasi", "Ukuran, pemakaian data, waktu layar, ekspor APK, copot") { onOpen(Tool.APPS) } }
-        item { ToolCard(Icons.Rounded.Speed, "Speed Test", "Ping, jitter, unduh & unggah (server Cloudflare)") { onOpen(Tool.SPEED) } }
-        item { ToolCard(Icons.Rounded.Router, "Ping & DNS", "Latensi ke host mana pun, uji resolusi DNS") { onOpen(Tool.PING) } }
+        item { ToolCard(Icons.Rounded.CleaningServices, tr("Pembersih & Analisis File", "Cleaner & File Analysis"), tr("File besar, duplikat, unduhan lama, APK sisa, folder kosong", "Large files, duplicates, old downloads, leftover APKs, empty folders")) { onOpen(Tool.CLEANER) } }
+        item { ToolCard(Icons.Rounded.Apps, tr("Manajer Aplikasi", "App Manager"), tr("Ukuran, pemakaian data, waktu layar, ekspor APK, copot", "Size, data usage, screen time, APK export, uninstall")) { onOpen(Tool.APPS) } }
+        item { ToolCard(Icons.Rounded.Speed, "Speed Test", tr("Ping, jitter, unduh & unggah (server Cloudflare)", "Ping, jitter, download & upload (Cloudflare servers)")) { onOpen(Tool.SPEED) } }
+        item { ToolCard(Icons.Rounded.Router, "Ping & DNS", tr("Latensi ke host mana pun, uji resolusi DNS", "Latency to any host, DNS lookup test")) { onOpen(Tool.PING) } }
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -101,16 +102,16 @@ fun ToolsScreen(onOpen: (Tool) -> Unit) {
                         Icon(Icons.Rounded.PictureInPicture, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Overlay Melayang", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                            Text(tr("Overlay Melayang", "Floating Overlay"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "CPU, RAM, suhu, dan kecepatan jaringan di atas aplikasi lain",
+                                tr("CPU, RAM, suhu, dan kecepatan jaringan di atas aplikasi lain", "CPU, RAM, temperature and network speed on top of other apps"),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(checked = overlayOn, onCheckedChange = { toggleOverlay(it) })
                     }
-                    if (!canDraw) Hint("Perlu izin \"Tampilkan di atas aplikasi lain\". Saat sakelar dinyalakan, Anda akan diarahkan ke pengaturannya.")
-                    Hint("Geser overlay untuk memindahkan, ketuk untuk membuka PY-Droid. Diperbarui tiap 1,5 detik.")
+                    if (!canDraw) Hint(tr("Perlu izin \"Tampilkan di atas aplikasi lain\". Saat sakelar dinyalakan, Anda akan diarahkan ke pengaturannya.", "Needs \"Appear on top\" permission. Turning the switch on takes you to that setting."))
+                    Hint(tr("Geser overlay untuk memindahkan, ketuk untuk membuka PY-Droid. Diperbarui tiap 1,5 detik.", "Drag the overlay to move it, tap to open PY-Droid. Updates every 1.5 seconds."))
                 }
             }
         }

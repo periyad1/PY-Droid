@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.util.tr
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -78,7 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Sort(val label: String) { NAME("Nama"), SIZE("Ukuran"), DATA("Data internet"), SCREEN("Waktu layar"), LAST("Terakhir dipakai"), UPDATED("Diperbarui") }
+private enum class Sort(private val idL: String, private val enL: String) { NAME("Nama", "Name"), SIZE("Ukuran", "Size"), DATA("Data internet", "Data usage"), SCREEN("Waktu layar", "Screen time"), LAST("Terakhir dipakai", "Last used"), UPDATED("Diperbarui", "Updated"); val label: String get() = tr(idL, enL) }
 
 private object IconCache {
     val cache = LruCache<String, ImageBitmap>(400)
@@ -148,15 +149,15 @@ fun AppManagerScreen() {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (!usage) item {
-            SectionCard("Aktifkan akses penggunaan", Icons.Rounded.QueryStats) {
-                Text("Agar ukuran aplikasi, pemakaian data internet, dan waktu layar bisa ditampilkan, izinkan PY-Droid di menu \"Akses data penggunaan\".")
+            SectionCard(tr("Aktifkan akses penggunaan", "Enable usage access"), Icons.Rounded.QueryStats) {
+                Text(tr("Agar ukuran aplikasi, pemakaian data internet, dan waktu layar bisa ditampilkan, izinkan PY-Droid di menu \"Akses data penggunaan\".", "To show app sizes, data usage and screen time, allow PY-Droid under \"Usage data access\"."))
                 Button(onClick = {
                     try {
                         ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
                     } catch (_: Throwable) {
                         ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                     }
-                }) { Text("Buka pengaturan") }
+                }) { Text(tr("Buka pengaturan", "Open settings")) }
             }
         }
         item {
@@ -164,13 +165,13 @@ fun AppManagerScreen() {
                 value = query, onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                placeholder = { Text("Cari aplikasi atau nama paket") },
+                placeholder = { Text(tr("Cari aplikasi atau nama paket", "Search apps or package names")) },
                 shape = RoundedCornerShape(16.dp),
             )
         }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(showSystem, { showSystem = !showSystem }, label = { Text("Tampilkan sistem") })
+                FilterChip(showSystem, { showSystem = !showSystem }, label = { Text(tr("Tampilkan sistem", "Show system")) })
                 Sort.entries.forEach { s ->
                     FilterChip(sort == s, { sort = s }, label = { Text(s.label) })
                 }
@@ -178,7 +179,7 @@ fun AppManagerScreen() {
         }
         item {
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Hint("${shown.size} aplikasi" + if (usage) " · data & waktu layar: ${AppRepo.WINDOW_DAYS} hari terakhir" else "")
+            Hint(tr("${shown.size} aplikasi", "${shown.size} apps") + if (usage) tr(" · data & waktu layar: ${AppRepo.WINDOW_DAYS} hari terakhir", " · data & screen time: last ${AppRepo.WINDOW_DAYS} days") else "")
         }
         items(shown, key = { it.pkg }) { a ->
             Row(
@@ -214,10 +215,10 @@ fun AppManagerScreen() {
 }
 
 private fun subtitle(a: AppItem, sort: Sort): String = when (sort) {
-    Sort.DATA -> "Data: ${a.dataUsage?.bytes() ?: "–"}  (Wi-Fi ${a.wifiBytes?.bytes() ?: "–"} · Seluler ${a.mobileBytes?.bytes() ?: "–"})"
-    Sort.SCREEN -> "Waktu layar: ${a.fgTimeMs?.let { duration(it) } ?: "–"}"
-    Sort.LAST -> "Terakhir dipakai: ${a.lastUsed?.let { ago(it) } ?: "–"}"
-    Sort.UPDATED -> "Diperbarui ${ago(a.updated)} · v${a.versionName ?: a.versionCode}"
+    Sort.DATA -> tr("Data: ${a.dataUsage?.bytes() ?: "–"}  (Wi-Fi ${a.wifiBytes?.bytes() ?: "–"} · Seluler ${a.mobileBytes?.bytes() ?: "–"})", "Data: ${a.dataUsage?.bytes() ?: "–"}  (Wi-Fi ${a.wifiBytes?.bytes() ?: "–"} · Mobile ${a.mobileBytes?.bytes() ?: "–"})")
+    Sort.SCREEN -> tr("Waktu layar: ${a.fgTimeMs?.let { duration(it) } ?: "–"}", "Screen time: ${a.fgTimeMs?.let { duration(it) } ?: "–"}")
+    Sort.LAST -> tr("Terakhir dipakai: ${a.lastUsed?.let { ago(it) } ?: "–"}", "Last used: ${a.lastUsed?.let { ago(it) } ?: "–"}")
+    Sort.UPDATED -> tr("Diperbarui ${ago(a.updated)} · v${a.versionName ?: a.versionCode}", "Updated ${ago(a.updated)} · v${a.versionName ?: a.versionCode}")
     else -> "${a.pkg} · v${a.versionName ?: a.versionCode}"
 }
 
@@ -242,31 +243,31 @@ private fun AppDetail(ctx: Context, a: AppItem, onClose: () -> Unit) {
             }
         }
         HorizontalDivider()
-        InfoRow("Versi", "${a.versionName ?: "–"} (${a.versionCode})")
+        InfoRow(tr("Versi", "Version"), "${a.versionName ?: "–"} (${a.versionCode})")
         InfoRow("Target / min SDK", "${a.targetSdk} / ${a.minSdk}")
-        InfoRow("Jenis", (if (a.system) "Sistem" else "Pengguna") + if (!a.enabled) " · nonaktif" else "")
-        a.installer?.let { InfoRow("Dipasang lewat", installerName(it)) }
-        InfoRow("Dipasang", date(a.installed))
-        InfoRow("Diperbarui", date(a.updated))
+        InfoRow(tr("Jenis", "Type"), (if (a.system) tr("Sistem", "System") else tr("Pengguna", "User")) + if (!a.enabled) tr(" · nonaktif", " · disabled") else "")
+        a.installer?.let { InfoRow(tr("Dipasang lewat", "Installed via"), installerName(it)) }
+        InfoRow(tr("Dipasang", "Installed"), date(a.installed))
+        InfoRow(tr("Diperbarui", "Updated"), date(a.updated))
         if (a.appBytes != null) {
-            InfoRow("Aplikasi", a.appBytes.bytes())
+            InfoRow(tr("Aplikasi", "App"), a.appBytes.bytes())
             InfoRow("Data", (a.dataBytes ?: 0).bytes())
             InfoRow("Cache", (a.cacheBytes ?: 0).bytes())
             InfoRow("Total", (a.totalBytes ?: 0).bytes())
         }
         if (a.dataUsage != null) {
-            InfoRow("Data Wi-Fi (${AppRepo.WINDOW_DAYS} hr)", (a.wifiBytes ?: 0).bytes())
-            InfoRow("Data seluler (${AppRepo.WINDOW_DAYS} hr)", (a.mobileBytes ?: 0).bytes())
+            InfoRow(tr("Data Wi-Fi (${AppRepo.WINDOW_DAYS} hr)", "Wi-Fi data (${AppRepo.WINDOW_DAYS} d)"), (a.wifiBytes ?: 0).bytes())
+            InfoRow(tr("Data seluler (${AppRepo.WINDOW_DAYS} hr)", "Mobile data (${AppRepo.WINDOW_DAYS} d)"), (a.mobileBytes ?: 0).bytes())
         }
-        a.fgTimeMs?.let { InfoRow("Waktu layar (${AppRepo.WINDOW_DAYS} hr)", duration(it)) }
-        a.lastUsed?.let { InfoRow("Terakhir dipakai", ago(it)) }
-        if (a.splitDirs.isNotEmpty()) InfoRow("Split APK", "${a.splitDirs.size + 1} bagian")
+        a.fgTimeMs?.let { InfoRow(tr("Waktu layar (${AppRepo.WINDOW_DAYS} hr)", "Screen time (${AppRepo.WINDOW_DAYS} d)"), duration(it)) }
+        a.lastUsed?.let { InfoRow(tr("Terakhir dipakai", "Last used"), ago(it)) }
+        if (a.splitDirs.isNotEmpty()) InfoRow("Split APK", tr("${a.splitDirs.size + 1} bagian", "${a.splitDirs.size + 1} parts"))
 
         Spacer(Modifier.size(4.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val launch = remember(a.pkg) { ctx.packageManager.getLaunchIntentForPackage(a.pkg) }
             if (launch != null) FilledTonalButton(onClick = { ctx.startActivity(launch); onClose() }) {
-                Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Buka")
+                Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text(tr("Buka", "Open"))
             }
             FilledTonalButton(onClick = {
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.pkg}")))
@@ -276,19 +277,19 @@ private fun AppDetail(ctx: Context, a: AppItem, onClose: () -> Unit) {
                 scope.launch {
                     val msg = withContext(Dispatchers.IO) {
                         try {
-                            "Disimpan ke " + AppRepo.exportApk(ctx, a)
+                            tr("Disimpan ke ", "Saved to ") + AppRepo.exportApk(ctx, a)
                         } catch (e: Throwable) {
-                            "Gagal ekspor: ${e.message}"
+                            tr("Gagal ekspor: ${e.message}", "Export failed: ${e.message}")
                         }
                     }
                     exporting = false
                     Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
                 }
-            }) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(4.dp)); Text(if (exporting) "Menyimpan…" else "Ekspor APK") }
+            }) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(4.dp)); Text(if (exporting) tr("Menyimpan…", "Saving…") else tr("Ekspor APK", "Export APK")) }
             if (!a.system) OutlinedButton(onClick = {
                 ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${a.pkg}")))
                 onClose()
-            }) { Icon(Icons.Rounded.Delete, null, tint = Danger); Spacer(Modifier.width(4.dp)); Text("Copot", color = Danger) }
+            }) { Icon(Icons.Rounded.Delete, null, tint = Danger); Spacer(Modifier.width(4.dp)); Text(tr("Copot", "Uninstall"), color = Danger) }
         }
         Box(Modifier.size(4.dp))
     }
@@ -297,7 +298,7 @@ private fun AppDetail(ctx: Context, a: AppItem, onClose: () -> Unit) {
 private fun installerName(p: String): String = when (p) {
     "com.android.vending" -> "Google Play Store"
     "com.sec.android.app.samsungapps" -> "Galaxy Store"
-    "com.google.android.packageinstaller", "com.android.packageinstaller", "com.samsung.android.packageinstaller" -> "Pemasang paket (sideload)"
+    "com.google.android.packageinstaller", "com.android.packageinstaller", "com.samsung.android.packageinstaller" -> tr("Pemasang paket (sideload)", "Package installer (sideload)")
     "com.android.shell" -> "ADB"
     else -> p
 }
