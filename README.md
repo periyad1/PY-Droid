@@ -1,3 +1,5 @@
+<img src="icon.png" width="96" alt="PY-Droid">
+
 # PY-Droid
 
 Aplikasi monitoring perangkat + tools untuk Android, dioptimalkan untuk **Samsung Galaxy S24 Ultra** (berjalan di Android 10+). Bagian dari keluarga aplikasi PY (PY-Sys, PY-Surf).
