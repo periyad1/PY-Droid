@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -67,10 +68,11 @@ fun LanScreen() {
                     Button(onClick = { LanScan.start(ctx) }) { Text(if (s.finishedAt > 0) tr("Pindai ulang", "Scan again") else tr("Mulai pindai", "Start scan")) }
                 }
                 s.error?.let { Text(it, color = Danger) }
-                Hint(tr("Memeriksa 254 alamat di Wi-Fi Anda (±20–40 detik). Android 10+ menyembunyikan alamat MAC, jadi merek perangkat ditebak dari nama & layanan yang terbuka.",
-                    "Checks 254 addresses on your Wi-Fi (~20–40 s). Android 10+ hides MAC addresses, so device types are guessed from names & open services."))
+                Hint(tr("Memeriksa 254 alamat (±30 detik). Perangkat dihitung hanya bila membalas ping atau punya layanan terbuka. Perangkat yang sedang tidur/hemat daya bisa tidak muncul. Android menyembunyikan alamat MAC, jadi jenis perangkat ditebak dari nama & layanan.",
+                    "Checks 254 addresses (~30 s). A device counts only if it answers ping or has an open service. Sleeping/power-saving devices may not show. Android hides MAC addresses, so device types are guessed from names & services."))
             }
         }
+        if (s.finishedAt > 0) item { BlockCard(s.hosts.firstOrNull { it.isGateway }) { h -> open(ctx, h) } }
         items(s.hosts, key = { it.ip }) { h -> HostRow(h) { open(ctx, h) } }
     }
 }
@@ -84,6 +86,28 @@ private fun open(ctx: android.content.Context, h: LanHost) {
         else -> null
     } ?: return
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+@Composable
+private fun BlockCard(gw: LanHost?, onOpen: (LanHost) -> Unit) {
+    SectionCard(tr("Blokir perangkat asing", "Block unknown devices"), Icons.Rounded.Block) {
+        Text(
+            tr("Android tidak mengizinkan aplikasi memutus perangkat lain dari Wi-Fi — hanya router yang bisa. Cara yang berhasil:",
+                "Android doesn't let apps disconnect other devices from Wi-Fi — only the router can. What works:"),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            tr("1. Buka panel router → menu WLAN / Wi-Fi → Access Control / MAC Filter / Daftar Hitam, lalu blokir perangkat yang tidak dikenal (lihat daftar \"Connected devices\" di router untuk alamat MAC-nya).\n" +
+                "2. Cara tercepat menendang semua penumpang: ganti kata sandi Wi-Fi (WPA2/WPA3), lalu sambungkan ulang perangkat Anda sendiri.\n" +
+                "3. Matikan WPS di router agar tidak bisa dibobol lewat tombol/PIN.",
+                "1. Open the router panel → WLAN / Wi-Fi → Access Control / MAC Filter / Blacklist and block unknown devices (check the router's \"Connected devices\" list for their MAC).\n" +
+                    "2. Fastest way to kick everyone out: change the Wi-Fi password (WPA2/WPA3), then reconnect your own devices.\n" +
+                    "3. Turn off WPS on the router so it can't be cracked via button/PIN."),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (gw != null) Button(onClick = { onOpen(gw) }) { Text(tr("Buka panel router (${gw.ip})", "Open router panel (${gw.ip})")) }
+        Hint(tr("Login router IndiHome biasanya tertera di stiker bawah modem.", "Router login is usually printed on the sticker under the modem."))
+    }
 }
 
 @Composable

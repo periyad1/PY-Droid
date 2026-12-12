@@ -141,12 +141,31 @@ fun FileManagerScreen() {
         cloudSel = emptySet(); selected = emptySet()
     }
 
-    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val uri = res.data?.data
         if (uri != null) {
-            runCatching { CloudOps.connect(ctx, uri) }
+            val ok = runCatching { CloudOps.connect(ctx, uri) }.isSuccess
+            if (!ok) toast(tr("Aplikasi itu tidak memberi akses tetap. Coba \"Pemilih file sistem\".", "That app didn't grant lasting access. Try the \"System file picker\"."))
             rootsTick++
             openCloud(uri)
         }
+    }
+    var pickerApps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    fun launchTree(pkg: String?) {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+        )
+        if (pkg != null) i.setPackage(pkg)
+        try { treePicker.launch(i) } catch (_: Throwable) { toast(tr("Tidak bisa membuka pemilih folder", "Could not open the folder picker")) }
+    }
+    fun connectCloud() {
+        val pm = ctx.packageManager
+        @Suppress("DEPRECATION")
+        val handlers = pm.queryIntentActivities(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 0)
+            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .distinctBy { it.first }
+            .sortedBy { if (it.first.contains("documentsui")) 0 else 1 }
+        if (handlers.size <= 1) launchTree(handlers.firstOrNull()?.first) else pickerApps = handlers
     }
     val getFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
@@ -484,11 +503,35 @@ fun FileManagerScreen() {
                 inLocal = !inCloud,
                 onOpen = { openCloud(it); dialog = FmDialog.NONE },
                 onRemove = { CloudOps.disconnect(ctx, it); if (cloudTree == it.toString()) cloudTree = null; rootsTick++ },
-                onConnect = { dialog = FmDialog.NONE; runCatching { treePicker.launch(null) } },
+                onConnect = { dialog = FmDialog.NONE; connectCloud() },
                 onGetFiles = { dialog = FmDialog.NONE; runCatching { getFiles.launch(arrayOf("*/*")) } },
             )
         }
         FmDialog.NONE -> {}
+    }
+
+    pickerApps?.let { apps ->
+        AlertDialog(
+            onDismissRequest = { pickerApps = null },
+            title = { Text(tr("Buka akses folder dengan…", "Open folder access with…")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    apps.forEach { (pkg, label) ->
+                        val sys = pkg.contains("documentsui")
+                        TextButton(onClick = { pickerApps = null; launchTree(pkg) }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(if (sys) tr("Pemilih file sistem (disarankan)", "System file picker (recommended)") else label, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (sys) tr("Menampilkan Drive, OneDrive, Dropbox, dll. di menu ☰", "Shows Drive, OneDrive, Dropbox, etc. in the ☰ menu") else pkg,
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pickerApps = null }) { Text(tr("Batal", "Cancel")) } },
+        )
     }
 }
 
@@ -571,8 +614,8 @@ private fun CloudSheet(
             }
         }
         Hint(
-            tr("Google Drive tidak mengizinkan aplikasi lain menjelajah foldernya. Untuk Drive: pakai \"Ambil file dari cloud\" untuk mengunduh, dan tombol Upload (pilih file → Upload) untuk mengirim.",
-                "Google Drive doesn't let other apps browse its folders. For Drive: use \"Get files from cloud\" to download, and the Upload button (select files → Upload) to send."),
+            tr("Google Drive: buka salah satu folder di dalam My Drive (folder utama My Drive tidak boleh dipilih), lalu \"Gunakan folder ini\". Bisa juga \"Create new folder\" khusus untuk PY-Droid.",
+                "Google Drive: open a folder inside My Drive (the My Drive root itself can't be chosen), then \"Use this folder\". You can also \"Create new folder\" just for PY-Droid."),
         )
     }
 }

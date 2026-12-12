@@ -34,6 +34,7 @@ data class LanHost(
     val isSelf: Boolean = false,
     val isGateway: Boolean = false,
     val latencyMs: Int? = null,
+    val pinged: Boolean = false,
 ) {
     val sortKey: Int get() = ip.substringAfterLast('.').toIntOrNull() ?: 999
 
@@ -113,6 +114,9 @@ object LanScan {
                         }
                     }.awaitAll()
                 }
+                // Buang artefak: banyak alamat tanpa balasan ping dengan port identik → itu router/proxy, bukan perangkat
+                val suspects = found.values.filter { !it.pinged && !it.isSelf && !it.isGateway }
+                suspects.groupBy { it.ports }.forEach { (_, g) -> if (g.size >= 8) g.forEach { found.remove(it.ip) } }
                 // Nama: DNS balik + NetBIOS, lalu gabungkan info UPnP
                 val names = upnp.await()
                 val enriched = found.values.map { h ->
@@ -129,29 +133,39 @@ object LanScan {
         }
     }
 
+    /** Ping ICMP sungguhan (hanya perangkat yang benar-benar ada yang membalas). Mengembalikan ms atau null. */
+    private fun ping(ip: String): Int? = try {
+        val p = ProcessBuilder("/system/bin/ping", "-c", "1", "-W", "1", ip).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().use { it.readText() }
+        if (p.waitFor() == 0) Regex("time[=<]([0-9.]+)").find(out)?.groupValues?.get(1)?.toDoubleOrNull()?.toInt() ?: 1 else null
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * Perangkat dianggap ADA hanya bila membalas ping ATAU punya port yang benar-benar terbuka (handshake TCP selesai).
+     * "Connection refused" sengaja TIDAK dihitung: sebagian router menjawab atas nama alamat kosong,
+     * sehingga perangkat palsu bisa muncul.
+     */
     private fun probe(ip: String, gw: String?): LanHost? {
+        val pingMs = ping(ip)
         val open = ArrayList<Int>()
-        var best: Int? = null
+        var best: Int? = pingMs
         for (p in PORTS) {
             val t0 = System.nanoTime()
             try {
                 Socket().use { s ->
-                    s.connect(InetSocketAddress(ip, p), 220)
+                    s.connect(InetSocketAddress(ip, p), if (pingMs != null) 400 else 220)
                     open += p
                     val ms = ((System.nanoTime() - t0) / 1_000_000).toInt()
                     best = minOf(best ?: ms, ms)
                 }
-            } catch (e: java.net.ConnectException) {
-                // "connection refused" = host hidup tapi port tertutup
-                val ms = ((System.nanoTime() - t0) / 1_000_000).toInt()
-                if (ms < 200) best = minOf(best ?: ms, ms)
             } catch (_: Throwable) {
             }
             if (open.size >= 4) break
         }
-        val reachable = best != null || ip == gw || try { InetAddress.getByName(ip).isReachable(250) } catch (_: Throwable) { false }
-        if (!reachable) return null
-        return LanHost(ip, ports = open.sorted(), isGateway = ip == gw, latencyMs = best)
+        if (pingMs == null && open.isEmpty() && ip != gw) return null
+        return LanHost(ip, ports = open.sorted(), isGateway = ip == gw, latencyMs = best, pinged = pingMs != null)
     }
 
     private fun reverseDns(ip: String): String? = try {
