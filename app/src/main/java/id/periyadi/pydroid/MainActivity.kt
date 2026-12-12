@@ -79,6 +79,7 @@ import id.periyadi.pydroid.data.Sampler
 import id.periyadi.pydroid.tools.AppManagerScreen
 import id.periyadi.pydroid.tools.CleanerScreen
 import id.periyadi.pydroid.tools.PingScreen
+import id.periyadi.pydroid.tools.ApkDialog
 import id.periyadi.pydroid.tools.WifiScreen
 import id.periyadi.pydroid.tools.FileManagerScreen
 import id.periyadi.pydroid.tools.SpeedTestScreen
@@ -144,6 +145,7 @@ class MainActivity : ComponentActivity() {
                 key(prefs.lang, prefs.accent) { AppRoot() }
                 CrashDialog()
                 UpdateDialog()
+                ApkDialog()
             }
         }
     }

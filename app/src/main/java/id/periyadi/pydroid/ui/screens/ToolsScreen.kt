@@ -93,6 +93,17 @@ fun ToolsScreen(onOpen: (Tool) -> Unit) {
         item {
             ToolCard(Icons.Rounded.Folder, "File Manager", tr("Lokal & cloud (OneDrive, Dropbox, Drive): salin, pindah, hapus, ganti nama, upload", "Local & cloud (OneDrive, Dropbox, Drive): copy, move, delete, rename, upload")) { onOpen(Tool.FILES) }
         }
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(tr("Bersihkan RAM", "Clear RAM"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                    RamCleanButton()
+                }
+            }
+        }
         item { ToolCard(Icons.Rounded.CleaningServices, tr("Pembersih & Analisis File", "Cleaner & File Analysis"), tr("File besar, duplikat, unduhan lama, APK sisa, folder kosong", "Large files, duplicates, old downloads, leftover APKs, empty folders")) { onOpen(Tool.CLEANER) } }
         item { ToolCard(Icons.Rounded.Apps, tr("Manajer Aplikasi", "App Manager"), tr("Ukuran, pemakaian data, waktu layar, ekspor APK, copot", "Size, data usage, screen time, APK export, uninstall")) { onOpen(Tool.APPS) } }
         item { ToolCard(Icons.Rounded.Speed, "Speed Test", tr("Ping, jitter, unduh & unggah (server Cloudflare)", "Ping, jitter, download & upload (Cloudflare servers)")) { onOpen(Tool.SPEED) } }

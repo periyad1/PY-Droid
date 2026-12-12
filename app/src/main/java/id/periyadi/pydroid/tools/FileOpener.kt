@@ -41,9 +41,8 @@ object FileOpener {
             openFolder(ctx, f); return
         }
         if (FileCategory.of(f.name) == FileCategory.APK) {
-            // PY-Droid sengaja tidak punya izin memasang aplikasi; APK dibuka dari My Files
-            toast(ctx, tr("File APK dibuka di My Files. Ketuk file di sana untuk memasang.", "APK files open in My Files. Tap the file there to install it."))
-            openFolder(ctx, f.parentFile ?: f); return
+            // PY-Droid sengaja tidak punya izin memasang aplikasi → tampilkan info APK + jalan ke aplikasi Files
+            apkPrompt.value = f.absolutePath; return
         }
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
         val mime = mimeOf(f.name)
@@ -68,17 +67,34 @@ object FileOpener {
         }
     }
 
-    /** Buka folder di Samsung My Files; jika tidak ada, di pengelola file bawaan. */
-    private fun openFolder(ctx: Context, dir: File) {
-        val samsung = Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES")
-            .setPackage("com.sec.android.app.myfiles")
-            .putExtra("samsung.myfiles.intent.extra.START_PATH", dir.absolutePath)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            ctx.startActivity(samsung)
-        } catch (_: Throwable) {
-            toast(ctx, dir.absolutePath)
+    /** APK yang sedang ditampilkan di dialog info (null = tidak ada). */
+    val apkPrompt = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    /**
+     * Buka folder di aplikasi pengelola file sistem. Urutan: aplikasi Files (DocumentsUI) → Samsung My Files.
+     * Mengembalikan false bila tidak ada yang bisa dibuka.
+     */
+    fun openFolder(ctx: Context, dir: File): Boolean {
+        val root = android.os.Environment.getExternalStorageDirectory().absolutePath
+        val rel = dir.absolutePath.removePrefix(root).trimStart('/')
+        val docUri = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
+        val attempts = listOf(
+            Intent(Intent.ACTION_VIEW).setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR),
+            Intent(Intent.ACTION_VIEW, docUri),
+            Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES")
+                .setPackage("com.sec.android.app.myfiles")
+                .putExtra("samsung.myfiles.intent.extra.START_PATH", dir.absolutePath),
+            ctx.packageManager.getLaunchIntentForPackage("com.sec.android.app.myfiles"),
+        )
+        for (i in attempts) {
+            if (i == null) continue
+            try {
+                ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                return true
+            } catch (_: Throwable) {
+            }
         }
+        return false
     }
 
     private fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()

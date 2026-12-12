@@ -45,6 +45,11 @@ data class BatteryInfo(
     val chargeCounterMah: Int?,
     val cycleCount: Int?,
     val charging: Boolean,
+    val healthPct: Int? = null,
+    val healthSource: String? = null,
+    val designMah: Int? = null,
+    val fullMah: Int? = null,
+    val cycleSource: String? = null,
 )
 
 data class ThermalZone(val name: String, val tempC: Float)
@@ -235,6 +240,7 @@ class Sampler(context: Context) {
             BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> tr("Gangguan", "Failure")
             else -> tr("Tidak diketahui", "Unknown")
         }
+        val bh = BatteryHealth.read(app, bm, pctLevel, chargeMah, cycles)
         return BatteryInfo(
             levelPct = pctLevel,
             tempC = temp,
@@ -245,8 +251,13 @@ class Sampler(context: Context) {
             technology = tech,
             currentMa = currentMa,
             chargeCounterMah = chargeMah,
-            cycleCount = cycles,
+            cycleCount = bh.cycles,
             charging = statusInt == BatteryManager.BATTERY_STATUS_CHARGING,
+            healthPct = bh.healthPct,
+            healthSource = bh.healthSource,
+            designMah = bh.designMah,
+            fullMah = bh.fullMah,
+            cycleSource = bh.cycleSource,
         )
     }
 }

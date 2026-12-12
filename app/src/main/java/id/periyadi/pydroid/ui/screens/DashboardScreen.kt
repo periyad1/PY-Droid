@@ -1,5 +1,9 @@
 package id.periyadi.pydroid.ui.screens
 
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.CleaningServices
+import id.periyadi.pydroid.tools.RamCleaner
 import id.periyadi.pydroid.util.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -136,6 +140,7 @@ private fun MemoryCard(s: Snapshot, hist: List<Float>) {
         InfoRow(tr("Tersedia", "Available"), s.ramAvail.bytes())
         InfoRow(tr("Batas memori rendah", "Low-memory threshold"), s.ramThreshold.bytes())
         if (s.lowMemory) Text(tr("Memori sedang rendah — sistem akan menutup aplikasi latar.", "Memory is low — the system will close background apps."), color = Warn, style = MaterialTheme.typography.bodySmall)
+        RamCleanButton()
         Spacer(Modifier.height(4.dp))
         val sUsed = s.storageTotal - s.storageFree
         Row { Text(tr("Penyimpanan", "Storage"), modifier = Modifier.weight(1f)); Text("${sUsed.bytes()} / ${s.storageTotal.bytes()}", fontWeight = FontWeight.SemiBold) }
@@ -156,7 +161,28 @@ private fun BatteryCard(s: Snapshot, temps: List<Float>) {
         }
         Sparkline(temps, Warn, modifier = Modifier.fillMaxWidth().height(40.dp), max = 50f)
         InfoRow(tr("Sumber daya", "Power source"), b.plugged)
-        InfoRow(tr("Kesehatan", "Health"), b.health)
+        InfoRow(
+            tr("Kesehatan", "Health"),
+            b.health + (b.healthPct?.let { " · $it%" } ?: ""),
+            when {
+                b.healthPct == null -> androidx.compose.ui.graphics.Color.Unspecified
+                b.healthPct >= 80 -> Good
+                b.healthPct >= 70 -> Warn
+                else -> Danger
+            },
+        )
+        b.healthPct?.let { h -> UsageBar(h / 100f, if (h >= 80) Good else if (h >= 70) Warn else Danger, height = 6.dp) }
+        if (b.fullMah != null && b.designMah != null) {
+            InfoRow(tr("Kapasitas penuh / desain", "Full / design capacity"), "${b.fullMah} / ${b.designMah} mAh")
+        } else b.designMah?.let { InfoRow(tr("Kapasitas desain", "Design capacity"), "$it mAh") }
+        b.healthSource?.let { src ->
+            Hint(
+                if (src == tr("estimasi", "estimate")) tr(
+                    "Persentase kesehatan = kapasitas penuh saat ini ÷ kapasitas desain. Diestimasi dari muatan tersisa; makin akurat setelah beberapa menit dan saat baterai di atas 50%.",
+                    "Health % = current full capacity ÷ design capacity. Estimated from remaining charge; more accurate after a few minutes and above 50% charge.",
+                ) else tr("Sumber: $src", "Source: $src"),
+            )
+        }
         InfoRow(tr("Tegangan", "Voltage"), "${b.voltageMv} mV")
         b.currentMa?.let { ma ->
             val w = abs(ma) / 1000.0 * (b.voltageMv / 1000.0)
@@ -166,7 +192,10 @@ private fun BatteryCard(s: Snapshot, temps: List<Float>) {
             )
         }
         b.chargeCounterMah?.let { InfoRow(tr("Muatan tersisa", "Remaining charge"), "$it mAh") }
-        b.cycleCount?.let { InfoRow(tr("Siklus pengisian", "Charge cycles"), "$it") }
+        InfoRow(
+            tr("Siklus pengisian", "Charge cycles"),
+            b.cycleCount?.let { "$it" } ?: tr("tidak disediakan sistem", "not provided by system"),
+        )
         InfoRow(tr("Teknologi", "Technology"), b.technology)
     }
 }
@@ -225,4 +254,31 @@ fun tempColor(c: Float) = when {
     c >= 45f -> Danger
     c >= 40f -> Warn
     else -> Good
+}
+
+@Composable
+fun RamCleanButton() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val running by RamCleaner.running.collectAsStateWithLifecycle()
+    val last by RamCleaner.last.collectAsStateWithLifecycle()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.FilledTonalButton(
+            enabled = !running,
+            onClick = { scope.launch { RamCleaner.clean(ctx) } },
+        ) {
+            androidx.compose.material3.Icon(Icons.Rounded.CleaningServices, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (running) tr("Membersihkan…", "Cleaning…") else tr("Bersihkan RAM", "Clear RAM"))
+        }
+        Spacer(Modifier.width(10.dp))
+        last?.let { r ->
+            Text(
+                tr("${r.apps} app ditutup · +${r.freedBytes.bytes()} bebas", "${r.apps} apps closed · +${r.freedBytes.bytes()} freed"),
+                style = MaterialTheme.typography.bodySmall, color = Good,
+            )
+        }
+    }
+    Hint(tr("Menutup proses latar aplikasi lain (bukan sistem, launcher, keyboard). Android bisa membuka ulang sebagian aplikasi; efeknya sementara.",
+        "Closes background processes of other apps (not system, launcher or keyboard). Android may restart some apps; the effect is temporary."))
 }
