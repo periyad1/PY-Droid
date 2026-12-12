@@ -11,6 +11,10 @@ on:
         description: 'Versi rilis (mis. 1.0.0). Kosongkan untuk build dev saja.'
         required: false
         default: ''
+      lookup:
+        description: 'Diagnosis: nama kelas teracak dari laporan crash (pisahkan spasi)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -68,6 +72,28 @@ jobs:
         with:
           name: PY-Droid-${{ env.PY_VERSION_NAME }}
           path: PY-Droid-*.apk
+
+      - name: Cari kelas di mapping (diagnosis crash)
+        if: github.event.inputs.lookup != ''
+        env:
+          LOOKUP: ${{ github.event.inputs.lookup }}
+        run: |
+          python3 - <<'PY'
+          import os
+          want = os.environ['LOOKUP'].split()
+          cur = None; out = []
+          for line in open('app/build/outputs/mapping/release/mapping.txt'):
+              if not line.startswith(' '):
+                  cur = None
+                  t = line.rstrip()
+                  if t.endswith(':') and ' -> ' in t:
+                      orig, obf = t[:-1].split(' -> ')
+                      if obf in want:
+                          cur = obf; out.append(f'{obf} = {orig}')
+              elif cur and line.strip().split(' -> ')[-1] in ('e', 'h', 'a'):
+                  out.append(f'  {cur}: {line.strip()}')
+          print('::notice title=R8 lookup::' + '%0A'.join(out[:80]))
+          PY
 
       - name: Simpan mapping R8 (untuk membaca laporan crash)
         uses: actions/upload-artifact@v4
