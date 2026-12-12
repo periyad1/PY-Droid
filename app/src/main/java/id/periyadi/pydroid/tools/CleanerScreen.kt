@@ -94,7 +94,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val catColors = mapOf(
+internal val catColors = mapOf(
     FileCategory.IMAGES to Accent,
     FileCategory.VIDEO to Violet,
     FileCategory.AUDIO to Accent2,
@@ -374,7 +374,7 @@ private fun FileRow(e: FEntry, checked: Boolean, onToggle: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun FileThumb(path: String, cat: FileCategory) {
+internal fun FileThumb(path: String, cat: FileCategory) {
     val bmp by produceState<ImageBitmap?>(null, path) {
         if (cat == FileCategory.IMAGES || cat == FileCategory.VIDEO) {
             value = withContext(Dispatchers.IO) { FileOpener.thumbnail(path, cat)?.asImageBitmap() }
@@ -397,7 +397,7 @@ private fun FileThumb(path: String, cat: FileCategory) {
     }
 }
 
-private fun catIcon(c: FileCategory) = when (c) {
+internal fun catIcon(c: FileCategory) = when (c) {
     FileCategory.IMAGES -> Icons.Rounded.Image
     FileCategory.VIDEO -> Icons.Rounded.Movie
     FileCategory.AUDIO -> Icons.Rounded.MusicNote

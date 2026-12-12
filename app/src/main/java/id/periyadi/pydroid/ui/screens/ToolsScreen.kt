@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.PictureInPicture
 import androidx.compose.material.icons.rounded.Router
@@ -88,9 +90,15 @@ fun ToolsScreen(onOpen: (Tool) -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            ToolCard(Icons.Rounded.Folder, "File Manager", tr("Jelajah, salin, pindah, hapus, ganti nama, bagikan file", "Browse, copy, move, delete, rename, share files")) { onOpen(Tool.FILES) }
+        }
         item { ToolCard(Icons.Rounded.CleaningServices, tr("Pembersih & Analisis File", "Cleaner & File Analysis"), tr("File besar, duplikat, unduhan lama, APK sisa, folder kosong", "Large files, duplicates, old downloads, leftover APKs, empty folders")) { onOpen(Tool.CLEANER) } }
         item { ToolCard(Icons.Rounded.Apps, tr("Manajer Aplikasi", "App Manager"), tr("Ukuran, pemakaian data, waktu layar, ekspor APK, copot", "Size, data usage, screen time, APK export, uninstall")) { onOpen(Tool.APPS) } }
         item { ToolCard(Icons.Rounded.Speed, "Speed Test", tr("Ping, jitter, unduh & unggah (server Cloudflare)", "Ping, jitter, download & upload (Cloudflare servers)")) { onOpen(Tool.SPEED) } }
+        item {
+            ToolCard(Icons.Rounded.WifiFind, "Wi-Fi Analyzer", tr("Jaringan Wi-Fi sekitar, sinyal, kanal, grafik & saran kanal", "Nearby Wi-Fi networks, signal, channels, graph & best channel")) { onOpen(Tool.WIFI) }
+        }
         item { ToolCard(Icons.Rounded.Router, "Ping & DNS", tr("Latensi ke host mana pun, uji resolusi DNS", "Latency to any host, DNS lookup test")) { onOpen(Tool.PING) } }
         item {
             Card(

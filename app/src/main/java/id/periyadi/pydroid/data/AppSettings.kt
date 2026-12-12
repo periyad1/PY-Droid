@@ -13,6 +13,7 @@ import java.util.Locale
 
 enum class LangMode { SYSTEM, ID, EN }
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
+enum class FmSort { NAME, SIZE, DATE, TYPE }
 
 /** Warna aksen. DYNAMIC = Material You (warna dari wallpaper One UI). */
 enum class AccentColor(val argb: Long, val idL: String, val enL: String) {
@@ -36,6 +37,12 @@ data class Prefs(
     val bgBlur: Boolean = false,
     /** Ketebalan kartu di atas gambar latar, 0.4..1. */
     val cardOpacity: Float = 0.82f,
+    // --- File Manager ---
+    val fmShowHidden: Boolean = false,
+    val fmSort: FmSort = FmSort.NAME,
+    val fmAscending: Boolean = true,
+    val fmFoldersFirst: Boolean = true,
+    val fmThumbs: Boolean = true,
 ) {
     val hasBackground: Boolean get() = bgVersion > 0
 }
@@ -57,6 +64,11 @@ object AppSettings {
             bgDim = sp.getFloat("bgDim", 0.45f),
             bgBlur = sp.getBoolean("bgBlur", false),
             cardOpacity = sp.getFloat("cardOpacity", 0.82f),
+            fmShowHidden = sp.getBoolean("fmShowHidden", false),
+            fmSort = enumOr(sp.getString("fmSort", null), FmSort.NAME),
+            fmAscending = sp.getBoolean("fmAscending", true),
+            fmFoldersFirst = sp.getBoolean("fmFoldersFirst", true),
+            fmThumbs = sp.getBoolean("fmThumbs", true),
         )
         apply(ctx, p, save = false)
     }
@@ -79,6 +91,11 @@ object AppSettings {
                 .putFloat("bgDim", p.bgDim)
                 .putBoolean("bgBlur", p.bgBlur)
                 .putFloat("cardOpacity", p.cardOpacity)
+                .putBoolean("fmShowHidden", p.fmShowHidden)
+                .putString("fmSort", p.fmSort.name)
+                .putBoolean("fmAscending", p.fmAscending)
+                .putBoolean("fmFoldersFirst", p.fmFoldersFirst)
+                .putBoolean("fmThumbs", p.fmThumbs)
                 .apply()
         }
     }

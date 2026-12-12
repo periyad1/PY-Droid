@@ -69,8 +69,14 @@ jobs:
           PY_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           PY_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          gradle :app:assembleRelease --stacktrace
+          set -o pipefail
+          gradle :app:assembleRelease --stacktrace 2>&1 | tee build.log
           cp app/build/outputs/apk/release/app-release.apk "PY-Droid-${PY_VERSION_NAME}.apk"
+
+      - name: Laporkan error compile
+        if: failure()
+        run: |
+          grep -E "^e: |error:|FAILURE|What went wrong" -A2 build.log | head -40 | while IFS= read -r l; do echo "::error title=build::$l"; done
 
       - uses: actions/upload-artifact@v4
         with:

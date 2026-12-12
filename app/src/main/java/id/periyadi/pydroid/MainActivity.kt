@@ -79,6 +79,8 @@ import id.periyadi.pydroid.data.Sampler
 import id.periyadi.pydroid.tools.AppManagerScreen
 import id.periyadi.pydroid.tools.CleanerScreen
 import id.periyadi.pydroid.tools.PingScreen
+import id.periyadi.pydroid.tools.WifiScreen
+import id.periyadi.pydroid.tools.FileManagerScreen
 import id.periyadi.pydroid.tools.SpeedTestScreen
 import id.periyadi.pydroid.ui.screens.DashboardScreen
 import id.periyadi.pydroid.ui.screens.InfoScreen
@@ -103,6 +105,8 @@ enum class Tool(private val idL: String, private val enL: String) {
     APPS("Manajer Aplikasi", "App Manager"),
     SPEED("Speed Test", "Speed Test"),
     PING("Ping & DNS", "Ping & DNS"),
+    WIFI("Wi-Fi Analyzer", "Wi-Fi Analyzer"),
+    FILES("File Manager", "File Manager"),
     SETTINGS("Pengaturan", "Settings"),
     ABOUT("Tentang PY-Droid", "About PY-Droid");
 
@@ -254,6 +258,8 @@ fun AppRoot() {
                 Tool.APPS -> AppManagerScreen()
                 Tool.SPEED -> SpeedTestScreen()
                 Tool.PING -> PingScreen()
+                Tool.WIFI -> WifiScreen()
+                Tool.FILES -> FileManagerScreen()
                 Tool.SETTINGS -> SettingsScreen()
                 Tool.ABOUT -> AboutScreen()
                 null -> when (tab) {
