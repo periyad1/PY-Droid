@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Delete
@@ -266,11 +267,11 @@ fun CleanerScreen() {
                                 modifier = Modifier.padding(top = 6.dp),
                             )
                         }
-                        items(g, key = { "d" + it.path }) { e ->
+                        itemsIndexed(g, key = { i, _ -> "d$gi-$i" }) { _, e ->
                             FileRow(e, e.path in selected) { on -> selected = if (on) selected + e.path else selected - e.path }
                         }
                     }
-                    CTab.EMPTY -> items(r.emptyDirs, key = { "e$it" }) { p ->
+                    CTab.EMPTY -> itemsIndexed(r.emptyDirs, key = { i, _ -> "e$i" }) { _, p ->
                         val on = p in selected
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(on, { selected = if (it) selected + p else selected - p })
@@ -283,7 +284,7 @@ fun CleanerScreen() {
                     }
                     else -> {
                         @Suppress("UNCHECKED_CAST")
-                        items(list as List<FEntry>, key = { "f" + it.path }) { e ->
+                        itemsIndexed(list as List<FEntry>, key = { i, _ -> "${tab.name}$i" }) { _, e ->
                             FileRow(e, e.path in selected) { on -> selected = if (on) selected + e.path else selected - e.path }
                         }
                     }

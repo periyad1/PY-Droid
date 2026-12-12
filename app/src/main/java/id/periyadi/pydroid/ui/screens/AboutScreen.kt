@@ -45,7 +45,6 @@ import id.periyadi.pydroid.util.tr
 object AppInfo {
     const val NAME = "PY-Droid"
     const val AUTHOR = "Periyadi"
-    val CONTRIBUTORS = listOf("Devie Ryana Suchendra")
     const val EMAIL = "periyadi@telkomuniversity.ac.id"
     const val REPO = "https://github.com/periyad1/PY-Droid"
 }
@@ -87,7 +86,6 @@ fun AboutScreen() {
         item {
             SectionCard(tr("Pengembang", "Developer"), Icons.Rounded.Person) {
                 InfoRow(tr("Pembuat", "Author"), AppInfo.AUTHOR)
-                InfoRow(tr("Kontributor", "Contributors"), AppInfo.CONTRIBUTORS.joinToString(", "))
                 InfoRow("Email", AppInfo.EMAIL)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = { open("mailto:${AppInfo.EMAIL}?subject=PY-Droid%20$version") }) { Text(tr("Kirim email", "Send email")) }

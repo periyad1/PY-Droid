@@ -4,14 +4,16 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.media.ThumbnailUtils
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.util.LruCache
-import android.util.Size
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import id.periyadi.pydroid.util.tr
 import java.io.File
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** Membuka file temuan pembersih dengan aplikasi yang sesuai jenisnya (galeri, pemutar video, PDF, dll). */
 object FileOpener {
@@ -82,22 +84,47 @@ object FileOpener {
     private fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
     private val thumbs = LruCache<String, Bitmap>(120)
+    private val gate = Semaphore(2)
 
-    /** Pratinjau kecil untuk gambar & video (null untuk jenis lain). Panggil dari thread latar. */
-    fun thumbnail(path: String, category: FileCategory): Bitmap? {
+    /**
+     * Pratinjau kecil untuk gambar & video (null untuk jenis lain).
+     * Maks. 2 dekode bersamaan dan selalu diperkecil, agar foto/video besar tidak menghabiskan memori.
+     */
+    suspend fun thumbnail(path: String, category: FileCategory): Bitmap? {
         thumbs.get(path)?.let { return it }
-        val f = File(path)
-        val size = Size(144, 144)
-        val bmp = try {
-            when (category) {
-                FileCategory.IMAGES -> ThumbnailUtils.createImageThumbnail(f, size, null)
-                FileCategory.VIDEO -> ThumbnailUtils.createVideoThumbnail(f, size, null)
-                else -> null
+        if (category != FileCategory.IMAGES && category != FileCategory.VIDEO) return null
+        val bmp = gate.withPermit {
+            try {
+                if (category == FileCategory.IMAGES) decodeImage(path) else videoFrame(path)
+            } catch (_: Throwable) {
+                null
             }
-        } catch (_: Throwable) {
-            null
         }
         if (bmp != null) thumbs.put(path, bmp)
         return bmp
+    }
+
+    private fun decodeImage(path: String): Bitmap? {
+        val f = File(path)
+        if (f.length() > 80L * 1000 * 1000) return null // file mentah sangat besar: lewati
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, o)
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        var sample = 1
+        while (minOf(o.outWidth, o.outHeight) / (sample * 2) >= 144) sample *= 2
+        return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        })
+    }
+
+    private fun videoFrame(path: String): Bitmap? {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(path)
+            r.getScaledFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 144, 144)
+        } finally {
+            runCatching { r.release() }
+        }
     }
 }

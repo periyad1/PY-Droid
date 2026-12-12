@@ -148,11 +148,11 @@ object Cleaner {
             totalBytes = files.sumOf { it.size },
             categories = cats,
             categoryCounts = counts,
-            large = large,
+            large = large.distinctBy { it.path },
             duplicates = dupGroups,
-            oldDownloads = oldDl,
-            apks = apks,
-            emptyDirs = empty.sorted(),
+            oldDownloads = oldDl.distinctBy { it.path },
+            apks = apks.distinctBy { it.path },
+            emptyDirs = empty.distinct().sorted(),
             finishedAt = System.currentTimeMillis(),
         )
     }

@@ -1,5 +1,17 @@
 package id.periyadi.pydroid
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import id.periyadi.pydroid.util.CrashLog
 import android.graphics.Color as AColor
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.Image
@@ -99,6 +111,7 @@ enum class Tool(private val idL: String, private val enL: String) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(this)
         AppSettings.init(this)
         enableEdgeToEdge()
         val sampler = Sampler(this)
@@ -124,6 +137,7 @@ class MainActivity : ComponentActivity() {
                 AppBackground(prefs, dark)
                 // Ganti bahasa/aksen → susun ulang seluruh UI agar semua teks & warna ikut berubah
                 key(prefs.lang, prefs.accent) { AppRoot() }
+                CrashDialog()
             }
         }
     }
@@ -147,6 +161,34 @@ private fun AppBackground(p: Prefs, dark: Boolean) {
             Box(Modifier.fillMaxSize().background(base.copy(alpha = p.bgDim)))
         }
     }
+}
+
+@Composable
+private fun CrashDialog() {
+    val ctx = LocalContext.current
+    var log by remember { mutableStateOf(CrashLog.read(ctx)) }
+    val text = log ?: return
+    AlertDialog(
+        onDismissRequest = { CrashLog.clear(ctx); log = null },
+        title = { Text(tr("PY-Droid sempat tertutup", "PY-Droid closed unexpectedly")) },
+        text = {
+            Column {
+                Text(tr("Salin laporan ini dan kirim ke pengembang agar bisa diperbaiki.", "Copy this report and send it to the developer so it can be fixed."))
+                Text(
+                    text, fontFamily = FontFamily.Monospace, fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 8.dp).heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("PY-Droid crash", text))
+                Toast.makeText(ctx, tr("Laporan disalin", "Report copied"), Toast.LENGTH_SHORT).show()
+                CrashLog.clear(ctx); log = null
+            }) { Text(tr("Salin & tutup", "Copy & close")) }
+        },
+        dismissButton = { TextButton(onClick = { CrashLog.clear(ctx); log = null }) { Text(tr("Tutup", "Close")) } },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
