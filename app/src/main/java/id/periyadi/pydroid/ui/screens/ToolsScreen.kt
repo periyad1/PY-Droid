@@ -1,0 +1,137 @@
+package id.periyadi.pydroid.ui.screens
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.PictureInPicture
+import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.periyadi.pydroid.Tool
+import id.periyadi.pydroid.overlay.OverlayService
+import id.periyadi.pydroid.ui.components.Hint
+
+@Composable
+fun ToolsScreen(onOpen: (Tool) -> Unit) {
+    val ctx = LocalContext.current
+    val overlayOn by OverlayService.running.collectAsStateWithLifecycle()
+    var canDraw by remember { mutableStateOf(Settings.canDrawOverlays(ctx)) }
+    var wantOverlay by remember { mutableStateOf(false) }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        OverlayService.start(ctx)
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        canDraw = Settings.canDrawOverlays(ctx)
+        if (wantOverlay && canDraw) {
+            wantOverlay = false
+            OverlayService.start(ctx)
+        }
+    }
+
+    fun toggleOverlay(on: Boolean) {
+        if (!on) {
+            OverlayService.stop(ctx); return
+        }
+        if (!Settings.canDrawOverlays(ctx)) {
+            wantOverlay = true
+            ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else OverlayService.start(ctx)
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { ToolCard(Icons.Rounded.CleaningServices, "Pembersih & Analisis File", "File besar, duplikat, unduhan lama, APK sisa, folder kosong") { onOpen(Tool.CLEANER) } }
+        item { ToolCard(Icons.Rounded.Apps, "Manajer Aplikasi", "Ukuran, pemakaian data, waktu layar, ekspor APK, copot") { onOpen(Tool.APPS) } }
+        item { ToolCard(Icons.Rounded.Speed, "Speed Test", "Ping, jitter, unduh & unggah (server Cloudflare)") { onOpen(Tool.SPEED) } }
+        item { ToolCard(Icons.Rounded.Router, "Ping & DNS", "Latensi ke host mana pun, uji resolusi DNS") { onOpen(Tool.PING) } }
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.PictureInPicture, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Overlay Melayang", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "CPU, RAM, suhu, dan kecepatan jaringan di atas aplikasi lain",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = overlayOn, onCheckedChange = { toggleOverlay(it) })
+                    }
+                    if (!canDraw) Hint("Perlu izin \"Tampilkan di atas aplikasi lain\". Saat sakelar dinyalakan, Anda akan diarahkan ke pengaturannya.")
+                    Hint("Geser overlay untuk memindahkan, ketuk untuk membuka PY-Droid. Diperbarui tiap 1,5 detik.")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolCard(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
