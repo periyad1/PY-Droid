@@ -104,7 +104,7 @@ fun ToolsScreen(onOpen: (Tool) -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tr("Bersihkan RAM", "Clear RAM"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                    Text(tr("RAM & Aplikasi Aktif", "RAM & Active Apps"), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                     RamCleanButton()
                 }
             }

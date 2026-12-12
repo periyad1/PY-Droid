@@ -4,6 +4,7 @@ import id.periyadi.pydroid.battery.BatteryScreen
 import id.periyadi.pydroid.battery.BatteryService
 import id.periyadi.pydroid.tools.LanScreen
 import id.periyadi.pydroid.tools.PermScreen
+import id.periyadi.pydroid.tools.RamScreen
 import id.periyadi.pydroid.widget.WidgetUpdater
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -97,6 +98,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/** Permintaan navigasi dari layar mana pun ke sebuah Tool. */
+object Nav {
+    val request = kotlinx.coroutines.flow.MutableStateFlow<Tool?>(null)
+}
+
 enum class Tab(private val idL: String, private val enL: String, val icon: ImageVector) {
     DASH("Dasbor", "Dashboard", Icons.Rounded.Speed),
     NET("Jaringan", "Network", Icons.Rounded.NetworkCheck),
@@ -116,6 +122,7 @@ enum class Tool(private val idL: String, private val enL: String) {
     BATTERY("Riwayat Baterai", "Battery History"),
     LAN("Pemindai Jaringan", "Network Scanner"),
     PERMS("Audit Izin Aplikasi", "App Permission Audit"),
+    RAM("RAM & Aplikasi Aktif", "RAM & Active Apps"),
     SETTINGS("Pengaturan", "Settings"),
     ABOUT("Tentang PY-Droid", "About PY-Droid");
 
@@ -215,6 +222,8 @@ fun AppRoot() {
     var tab by rememberSaveable { mutableStateOf(Tab.DASH) }
     var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
     BackHandler(enabled = tool != null) { tool = null }
+    val navReq by Nav.request.collectAsStateWithLifecycle()
+    LaunchedEffect(navReq) { navReq?.let { tool = it; Nav.request.value = null } }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -275,6 +284,7 @@ fun AppRoot() {
                 Tool.BATTERY -> BatteryScreen()
                 Tool.LAN -> LanScreen()
                 Tool.PERMS -> PermScreen()
+                Tool.RAM -> RamScreen()
                 Tool.SETTINGS -> SettingsScreen()
                 Tool.ABOUT -> AboutScreen()
                 null -> when (tab) {

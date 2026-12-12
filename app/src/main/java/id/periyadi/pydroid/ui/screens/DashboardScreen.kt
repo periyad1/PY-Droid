@@ -3,7 +3,6 @@ package id.periyadi.pydroid.ui.screens
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.rounded.CleaningServices
-import id.periyadi.pydroid.tools.RamCleaner
 import id.periyadi.pydroid.util.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -259,26 +258,12 @@ fun tempColor(c: Float) = when {
 @Composable
 fun RamCleanButton() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val running by RamCleaner.running.collectAsStateWithLifecycle()
-    val last by RamCleaner.last.collectAsStateWithLifecycle()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.material3.FilledTonalButton(
-            enabled = !running,
-            onClick = { scope.launch { RamCleaner.clean(ctx) } },
-        ) {
-            androidx.compose.material3.Icon(Icons.Rounded.CleaningServices, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(if (running) tr("Membersihkan…", "Cleaning…") else tr("Bersihkan RAM", "Clear RAM"))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.FilledTonalButton(onClick = { id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.RAM }) {
+            Text(tr("Rincian & aplikasi aktif", "Breakdown & active apps"))
         }
-        Spacer(Modifier.width(10.dp))
-        last?.let { r ->
-            Text(
-                tr("${r.apps} app ditutup · +${r.freedBytes.bytes()} bebas", "${r.apps} apps closed · +${r.freedBytes.bytes()} freed"),
-                style = MaterialTheme.typography.bodySmall, color = Good,
-            )
+        androidx.compose.material3.OutlinedButton(onClick = { id.periyadi.pydroid.data.ActiveApps.openDeviceCareMemory(ctx) }) {
+            Text(tr("Bersihkan (Device care)", "Clean (Device care)"))
         }
     }
-    Hint(tr("Menutup proses latar aplikasi lain (bukan sistem, launcher, keyboard). Android bisa membuka ulang sebagian aplikasi; efeknya sementara.",
-        "Closes background processes of other apps (not system, launcher or keyboard). Android may restart some apps; the effect is temporary."))
 }
