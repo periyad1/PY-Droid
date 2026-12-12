@@ -91,7 +91,7 @@ fun ToolsScreen(onOpen: (Tool) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            ToolCard(Icons.Rounded.Folder, "File Manager", tr("Jelajah, salin, pindah, hapus, ganti nama, bagikan file", "Browse, copy, move, delete, rename, share files")) { onOpen(Tool.FILES) }
+            ToolCard(Icons.Rounded.Folder, "File Manager", tr("Lokal & cloud (OneDrive, Dropbox, Drive): salin, pindah, hapus, ganti nama, upload", "Local & cloud (OneDrive, Dropbox, Drive): copy, move, delete, rename, upload")) { onOpen(Tool.FILES) }
         }
         item { ToolCard(Icons.Rounded.CleaningServices, tr("Pembersih & Analisis File", "Cleaner & File Analysis"), tr("File besar, duplikat, unduhan lama, APK sisa, folder kosong", "Large files, duplicates, old downloads, leftover APKs, empty folders")) { onOpen(Tool.CLEANER) } }
         item { ToolCard(Icons.Rounded.Apps, tr("Manajer Aplikasi", "App Manager"), tr("Ukuran, pemakaian data, waktu layar, ekspor APK, copot", "Size, data usage, screen time, APK export, uninstall")) { onOpen(Tool.APPS) } }

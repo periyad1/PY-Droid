@@ -1,5 +1,13 @@
 package id.periyadi.pydroid.tools
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Cloud
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
@@ -96,7 +104,7 @@ import java.io.File
 
 private val ROOT: String = Environment.getExternalStorageDirectory().absolutePath
 
-private enum class FmDialog { NONE, DELETE, RENAME, MKDIR, DETAILS, SETTINGS }
+private enum class FmDialog { NONE, DELETE, RENAME, MKDIR, DETAILS, SETTINGS, CLOUD }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -114,13 +122,61 @@ fun FileManagerScreen() {
     var dialog by remember { mutableStateOf(FmDialog.NONE) }
     val listState = rememberLazyListState()
 
+    // --- Cloud ---
+    var cloudTree by rememberSaveable { mutableStateOf<String?>(null) }
+    var cloudStack by remember { mutableStateOf(listOf<Pair<String, String>>()) } // (docId, nama)
+    var cloudSel by remember { mutableStateOf(setOf<String>()) } // docId
+    var rootsTick by remember { mutableIntStateOf(0) }
+    val roots by produceState(emptyList<CloudRoot>(), rootsTick) {
+        value = withContext(Dispatchers.IO) { runCatching { CloudOps.roots(ctx) }.getOrDefault(emptyList()) }
+    }
+    var pendingUpload by remember { mutableStateOf<String?>(null) }
+
+    fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+
+    fun openCloud(tree: Uri) {
+        cloudTree = tree.toString()
+        cloudStack = listOf(CloudOps.rootDocId(tree) to (roots.firstOrNull { it.tree == tree }?.label ?: "Cloud"))
+        cloudSel = emptySet(); selected = emptySet()
+    }
+
+    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { CloudOps.connect(ctx, uri) }
+            rootsTick++
+            openCloud(uri)
+        }
+    }
+    val getFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            val target = File(dirPath)
+            val n = withContext(Dispatchers.IO) {
+                uris.count { u -> runCatching { CloudOps.copyUriToLocal(ctx, u, target) }.isSuccess }
+            }
+            refresh++
+            toast(tr("$n file disimpan ke folder ini", "$n files saved to this folder"))
+        }
+    }
+    val createDoc = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val src = pendingUpload
+        pendingUpload = null
+        if (uri != null && src != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { CloudOps.writeLocalTo(ctx, File(src), uri) }.isSuccess }
+            toast(if (ok) tr("Terunggah", "Uploaded") else tr("Gagal mengunggah", "Upload failed"))
+        }
+    }
+
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         granted = Environment.isExternalStorageManager()
         refresh++
     }
 
-    if (!granted) {
-        Column(Modifier.fillMaxSize().padding(16.dp)) {
+    val inCloud = cloudTree != null
+    val tree = cloudTree?.let { Uri.parse(it) }
+    val cloudDoc = cloudStack.lastOrNull()?.first
+
+    if (!granted && !inCloud) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SectionCard(tr("Izin dibutuhkan", "Permission required"), Icons.Rounded.Lock) {
                 Text(tr("File Manager perlu izin \"Akses semua file\" untuk menjelajah dan mengelola penyimpanan.",
                     "The File Manager needs \"All files access\" to browse and manage storage."))
@@ -138,26 +194,38 @@ fun FileManagerScreen() {
 
     val dir = File(dirPath)
     val atRoot = dirPath == ROOT
-    val selecting = selected.isNotEmpty()
+    val selecting = if (inCloud) cloudSel.isNotEmpty() else selected.isNotEmpty()
 
-    BackHandler(enabled = selecting || !atRoot) {
-        if (selecting) selected = emptySet()
-        else dirPath = dir.parentFile?.absolutePath?.takeIf { it.startsWith(ROOT) } ?: ROOT
+    BackHandler(enabled = selecting || inCloud || !atRoot) {
+        when {
+            inCloud && cloudSel.isNotEmpty() -> cloudSel = emptySet()
+            inCloud && cloudStack.size > 1 -> cloudStack = cloudStack.dropLast(1)
+            inCloud -> cloudTree = null
+            selected.isNotEmpty() -> selected = emptySet()
+            else -> dirPath = dir.parentFile?.absolutePath?.takeIf { it.startsWith(ROOT) } ?: ROOT
+        }
     }
 
     val files by produceState<List<File>?>(null, dirPath, refresh, p.fmShowHidden, p.fmSort, p.fmAscending, p.fmFoldersFirst) {
         value = withContext(Dispatchers.IO) { FileOps.list(dir, p) }
     }
+    val cloudFiles by produceState<List<CloudNode>?>(null, cloudTree, cloudDoc, refresh, p.fmShowHidden) {
+        value = null
+        val t = tree
+        val d = cloudDoc
+        value = if (t != null && d != null) withContext(Dispatchers.IO) {
+            runCatching { CloudOps.list(ctx, t, d, p.fmShowHidden) }.getOrDefault(emptyList())
+        } else emptyList()
+    }
 
     fun go(path: String) {
+        cloudTree = null
         dirPath = path; selected = emptySet()
         scope.launch { listState.scrollToItem(0) }
     }
 
-    fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-
     Column(Modifier.fillMaxSize()) {
-        // Pintasan
+        // Pintasan lokal + lokasi cloud
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -168,24 +236,38 @@ fun FileManagerScreen() {
                 "$ROOT/${Environment.DIRECTORY_DCIM}" to "DCIM",
                 "$ROOT/${Environment.DIRECTORY_DOCUMENTS}" to "Documents",
                 "$ROOT/${Environment.DIRECTORY_PICTURES}" to "Pictures",
-                "$ROOT/${Environment.DIRECTORY_MOVIES}" to "Movies",
-                "$ROOT/${Environment.DIRECTORY_MUSIC}" to "Music",
             ).filter { File(it.first).exists() }.forEach { (path, label) ->
-                FilterChip(dirPath == path, { go(path) }, label = { Text(label) })
+                FilterChip(!inCloud && dirPath == path, { go(path) }, label = { Text(label) })
             }
+            roots.forEach { r ->
+                FilterChip(
+                    cloudTree == r.tree.toString(), { openCloud(r.tree) },
+                    label = { Text(r.label, maxLines = 1) },
+                    leadingIcon = { Icon(Icons.Rounded.Cloud, null, Modifier.size(18.dp)) },
+                )
+            }
+            FilterChip(false, { dialog = FmDialog.CLOUD }, label = { Text("Cloud") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) })
         }
 
         // Jejak folder + alat
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                val parts = dirPath.removePrefix(ROOT).split('/').filter { it.isNotEmpty() }
-                TextButton(onClick = { go(ROOT) }) { Text(tr("Internal", "Internal")) }
-                var acc = ROOT
-                parts.forEach { part ->
-                    acc = "$acc/$part"
-                    val target = acc
-                    Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { go(target) }) { Text(part, maxLines = 1) }
+                if (inCloud) {
+                    Icon(Icons.Rounded.Cloud, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    cloudStack.forEachIndexed { i, (_, name) ->
+                        if (i > 0) Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { cloudStack = cloudStack.take(i + 1); cloudSel = emptySet() }) { Text(name, maxLines = 1) }
+                    }
+                } else {
+                    val parts = dirPath.removePrefix(ROOT).split('/').filter { it.isNotEmpty() }
+                    TextButton(onClick = { go(ROOT) }) { Text(tr("Internal", "Internal")) }
+                    var acc = ROOT
+                    parts.forEach { part ->
+                        acc = "$acc/$part"
+                        val target = acc
+                        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { go(target) }) { Text(part, maxLines = 1) }
+                    }
                 }
             }
             IconButton(onClick = { dialog = FmDialog.MKDIR }) { Icon(Icons.Rounded.CreateNewFolder, tr("Folder baru", "New folder")) }
@@ -194,63 +276,106 @@ fun FileManagerScreen() {
 
         progress?.let { pr ->
             Column(Modifier.padding(horizontal = 16.dp)) {
-                LinearProgressIndicator(progress = { if (pr.total > 0) pr.done.toFloat() / pr.total else 0f }, modifier = Modifier.fillMaxWidth())
-                Hint("${pr.label} ${pr.done}/${pr.total} · ${pr.current}")
+                if (pr.total > 0) LinearProgressIndicator(progress = { pr.done.toFloat() / pr.total }, modifier = Modifier.fillMaxWidth())
+                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                Hint("${pr.label} ${pr.done}${if (pr.total > 0) "/${pr.total}" else ""} · ${pr.current}")
             }
         }
 
-        val list = files
         LazyColumn(
             Modifier.weight(1f),
             state = listState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
         ) {
-            if (list == null) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
-            else if (list.isEmpty()) item {
-                Hint(tr("Folder kosong", "Empty folder") + if (!p.fmShowHidden) tr(" (file tersembunyi tidak ditampilkan)", " (hidden files are not shown)") else "")
-            }
-            else {
-                item { Hint(tr("${list.size} item · tekan lama untuk memilih", "${list.size} items · long-press to select")) }
-                itemsIndexed(list, key = { i, f -> "$i|${f.name}" }) { _, f ->
-                    val isSel = f.absolutePath in selected
-                    FmRow(
-                        f = f, selected = isSel, selecting = selecting, thumbs = p.fmThumbs,
-                        onClick = {
-                            when {
-                                selecting -> selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath
-                                f.isDirectory -> go(f.absolutePath)
-                                else -> FileOpener.open(ctx, f.absolutePath)
-                            }
-                        },
-                        onLongClick = { selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath },
-                    )
+            if (inCloud) {
+                val cl = cloudFiles
+                if (cl == null) item {
+                    Column(Modifier.padding(16.dp)) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Hint(tr("Memuat dari aplikasi cloud…", "Loading from the cloud app…"))
+                    }
+                } else if (cl.isEmpty()) item { Hint(tr("Folder kosong", "Empty folder")) }
+                else {
+                    item { Hint(tr("${cl.size} item · tekan lama untuk memilih", "${cl.size} items · long-press to select")) }
+                    itemsIndexed(cl, key = { i, n -> "c$i|${n.docId}" }) { _, n ->
+                        val isSel = n.docId in cloudSel
+                        CloudRow(n, isSel, cloudSel.isNotEmpty(),
+                            onClick = {
+                                when {
+                                    cloudSel.isNotEmpty() -> cloudSel = if (isSel) cloudSel - n.docId else cloudSel + n.docId
+                                    n.isDir -> cloudStack = cloudStack + (n.docId to n.name)
+                                    else -> CloudOps.open(ctx, n)
+                                }
+                            },
+                            onLongClick = { cloudSel = if (isSel) cloudSel - n.docId else cloudSel + n.docId },
+                        )
+                    }
+                }
+            } else {
+                val list = files
+                if (list == null) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
+                else if (list.isEmpty()) item {
+                    Hint(tr("Folder kosong", "Empty folder") + if (!p.fmShowHidden) tr(" (file tersembunyi tidak ditampilkan)", " (hidden files are not shown)") else "")
+                }
+                else {
+                    item { Hint(tr("${list.size} item · tekan lama untuk memilih", "${list.size} items · long-press to select")) }
+                    itemsIndexed(list, key = { i, f -> "$i|${f.name}" }) { _, f ->
+                        val isSel = f.absolutePath in selected
+                        FmRow(
+                            f = f, selected = isSel, selecting = selected.isNotEmpty(), thumbs = p.fmThumbs,
+                            onClick = {
+                                when {
+                                    selected.isNotEmpty() -> selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath
+                                    f.isDirectory -> go(f.absolutePath)
+                                    else -> FileOpener.open(ctx, f.absolutePath)
+                                }
+                            },
+                            onLongClick = { selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath },
+                        )
+                    }
                 }
             }
         }
+
+        val selNodes = cloudFiles.orEmpty().filter { it.docId in cloudSel }
 
         // Bilah aksi
         when {
             selecting -> Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    val count = if (inCloud) cloudSel.size else selected.size
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, tr("Batal", "Cancel")) }
-                        Text(tr("${selected.size} dipilih", "${selected.size} selected"), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { selected = emptySet(); cloudSel = emptySet() }) { Icon(Icons.Rounded.Close, tr("Batal", "Cancel")) }
+                        Text(tr("$count dipilih", "$count selected"), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         IconButton(onClick = {
-                            selected = list.orEmpty().map { it.absolutePath }.toSet()
+                            if (inCloud) cloudSel = cloudFiles.orEmpty().map { it.docId }.toSet()
+                            else selected = files.orEmpty().map { it.absolutePath }.toSet()
                         }) { Icon(Icons.Rounded.Checklist, tr("Pilih semua", "Select all")) }
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        ActionBtn(Icons.Rounded.ContentCopy, tr("Salin", "Copy")) {
-                            FileOps.clip.value = FileClip(ClipMode.COPY, selected.toList()); selected = emptySet()
+                        ActionBtn(Icons.Rounded.ContentCopy, if (inCloud) tr("Salin/unduh", "Copy/download") else tr("Salin", "Copy")) {
+                            FileOps.clip.value = if (inCloud) FileClip(ClipMode.COPY, emptyList(), selNodes) else FileClip(ClipMode.COPY, selected.toList())
+                            selected = emptySet(); cloudSel = emptySet()
                         }
                         ActionBtn(Icons.Rounded.DriveFileMove, tr("Pindah", "Move")) {
-                            FileOps.clip.value = FileClip(ClipMode.MOVE, selected.toList()); selected = emptySet()
+                            FileOps.clip.value = if (inCloud) FileClip(ClipMode.MOVE, emptyList(), selNodes) else FileClip(ClipMode.MOVE, selected.toList())
+                            selected = emptySet(); cloudSel = emptySet()
                         }
-                        if (selected.size == 1) ActionBtn(Icons.Rounded.DriveFileRenameOutline, tr("Ganti nama", "Rename")) { dialog = FmDialog.RENAME }
-                        if (selected.all { File(it).isFile }) ActionBtn(Icons.Rounded.Share, tr("Bagikan", "Share")) {
-                            runCatching { FileOps.share(ctx, selected.toList()) }
+                        if (count == 1) ActionBtn(Icons.Rounded.DriveFileRenameOutline, tr("Ganti nama", "Rename")) { dialog = FmDialog.RENAME }
+                        if (!inCloud && selected.all { File(it).isFile }) {
+                            ActionBtn(Icons.Rounded.CloudUpload, tr("Upload", "Upload")) {
+                                if (selected.size == 1) {
+                                    pendingUpload = selected.first()
+                                    createDoc.launch(File(selected.first()).name)
+                                } else {
+                                    toast(tr("Pilih Drive / OneDrive di daftar berikut", "Pick Drive / OneDrive in the next list"))
+                                    runCatching { FileOps.share(ctx, selected.toList()) }
+                                }
+                            }
+                            ActionBtn(Icons.Rounded.Share, tr("Bagikan", "Share")) { runCatching { FileOps.share(ctx, selected.toList()) } }
                         }
-                        if (selected.size == 1) ActionBtn(Icons.Rounded.Info, tr("Detail", "Details")) { dialog = FmDialog.DETAILS }
+                        if (inCloud && selNodes.none { it.isDir }) ActionBtn(Icons.Rounded.Share, tr("Bagikan", "Share")) { runCatching { CloudOps.share(ctx, selNodes) } }
+                        if (!inCloud && count == 1) ActionBtn(Icons.Rounded.Info, tr("Detail", "Details")) { dialog = FmDialog.DETAILS }
                         ActionBtn(Icons.Rounded.Delete, tr("Hapus", "Delete"), danger = true) { dialog = FmDialog.DELETE }
                     }
                 }
@@ -259,14 +384,18 @@ fun FileManagerScreen() {
                 val c = clip!!
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (c.mode == ClipMode.COPY) tr("${c.paths.size} item siap disalin", "${c.paths.size} items to copy")
-                        else tr("${c.paths.size} item siap dipindah", "${c.paths.size} items to move"),
+                        if (c.mode == ClipMode.COPY) tr("${c.size} item siap disalin", "${c.size} items to copy")
+                        else tr("${c.size} item siap dipindah", "${c.size} items to move"),
                         modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                     )
                     TextButton(onClick = { FileOps.clip.value = null }) { Text(tr("Batal", "Cancel")) }
                     Button(onClick = {
                         scope.launch {
-                            val (ok, fail) = withContext(Dispatchers.IO) { FileOps.paste(ctx, dir) }
+                            val t = tree
+                            val d = cloudDoc
+                            val (ok, fail) = withContext(Dispatchers.IO) {
+                                if (inCloud && t != null && d != null) FileOps.pasteToCloud(ctx, t, d) else FileOps.paste(ctx, dir)
+                            }
                             refresh++
                             toast(
                                 if (fail == 0) tr("$ok item ditempel", "$ok items pasted")
@@ -285,39 +414,168 @@ fun FileManagerScreen() {
     when (dialog) {
         FmDialog.DELETE -> AlertDialog(
             onDismissRequest = { dialog = FmDialog.NONE },
-            title = { Text(tr("Hapus ${selected.size} item?", "Delete ${selected.size} items?")) },
-            text = { Text(tr("Folder ikut terhapus beserta isinya. Tidak bisa dikembalikan.", "Folders are deleted with their contents. This cannot be undone.")) },
+            title = { Text(tr("Hapus ${if (inCloud) cloudSel.size else selected.size} item?", "Delete ${if (inCloud) cloudSel.size else selected.size} items?")) },
+            text = {
+                Text(
+                    if (inCloud) tr("Item akan dihapus dari cloud (biasanya masuk ke sampah layanan cloud-nya).", "Items will be deleted from the cloud (usually moved to that service's trash).")
+                    else tr("Folder ikut terhapus beserta isinya. Tidak bisa dikembalikan.", "Folders are deleted with their contents. This cannot be undone."),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    val paths = selected
                     dialog = FmDialog.NONE
-                    scope.launch {
-                        val (ok, fail) = withContext(Dispatchers.IO) { FileOps.delete(ctx, paths) }
-                        selected = emptySet(); refresh++
-                        toast(if (fail == 0) tr("$ok item dihapus", "$ok items deleted") else tr("$ok dihapus, $fail gagal", "$ok deleted, $fail failed"))
+                    if (inCloud) {
+                        val uris = cloudFiles.orEmpty().filter { it.docId in cloudSel }.map { it.uri }
+                        scope.launch {
+                            val (ok, fail) = withContext(Dispatchers.IO) { CloudOps.delete(ctx, uris) }
+                            cloudSel = emptySet(); refresh++
+                            toast(if (fail == 0) tr("$ok item dihapus", "$ok items deleted") else tr("$ok dihapus, $fail gagal", "$ok deleted, $fail failed"))
+                        }
+                    } else {
+                        val paths = selected
+                        scope.launch {
+                            val (ok, fail) = withContext(Dispatchers.IO) { FileOps.delete(ctx, paths) }
+                            selected = emptySet(); refresh++
+                            toast(if (fail == 0) tr("$ok item dihapus", "$ok items deleted") else tr("$ok dihapus, $fail gagal", "$ok deleted, $fail failed"))
+                        }
                     }
                 }) { Text(tr("Hapus", "Delete"), color = Danger) }
             },
             dismissButton = { TextButton(onClick = { dialog = FmDialog.NONE }) { Text(tr("Batal", "Cancel")) } },
         )
         FmDialog.RENAME -> {
-            val f = File(selected.first())
-            NameDialog(tr("Ganti nama", "Rename"), f.name, onDismiss = { dialog = FmDialog.NONE }) { name ->
-                if (FileOps.rename(ctx, f, name)) {
-                    selected = emptySet(); refresh++
-                } else toast(tr("Nama tidak valid atau sudah dipakai", "Invalid name or already exists"))
-                dialog = FmDialog.NONE
+            if (inCloud) {
+                val n = cloudFiles.orEmpty().firstOrNull { it.docId in cloudSel }
+                if (n == null) dialog = FmDialog.NONE
+                else NameDialog(tr("Ganti nama", "Rename"), n.name, onDismiss = { dialog = FmDialog.NONE }) { name ->
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) { CloudOps.rename(ctx, n, name) }
+                        if (ok) { cloudSel = emptySet(); refresh++ } else toast(tr("Gagal mengganti nama", "Rename failed"))
+                    }
+                    dialog = FmDialog.NONE
+                }
+            } else {
+                val f = File(selected.first())
+                NameDialog(tr("Ganti nama", "Rename"), f.name, onDismiss = { dialog = FmDialog.NONE }) { name ->
+                    if (FileOps.rename(ctx, f, name)) {
+                        selected = emptySet(); refresh++
+                    } else toast(tr("Nama tidak valid atau sudah dipakai", "Invalid name or already exists"))
+                    dialog = FmDialog.NONE
+                }
             }
         }
         FmDialog.MKDIR -> NameDialog(tr("Folder baru", "New folder"), "", onDismiss = { dialog = FmDialog.NONE }) { name ->
-            if (FileOps.mkdir(dir, name)) refresh++ else toast(tr("Nama tidak valid atau sudah dipakai", "Invalid name or already exists"))
+            val t = tree
+            val d = cloudDoc
+            if (inCloud && t != null && d != null) {
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { CloudOps.mkdir(ctx, t, d, name) }
+                    if (ok) refresh++ else toast(tr("Gagal membuat folder", "Could not create folder"))
+                }
+            } else if (FileOps.mkdir(dir, name)) refresh++ else toast(tr("Nama tidak valid atau sudah dipakai", "Invalid name or already exists"))
             dialog = FmDialog.NONE
         }
         FmDialog.DETAILS -> DetailsDialog(File(selected.first())) { dialog = FmDialog.NONE }
         FmDialog.SETTINGS -> ModalBottomSheet(onDismissRequest = { dialog = FmDialog.NONE }) { FmSettings() }
+        FmDialog.CLOUD -> ModalBottomSheet(onDismissRequest = { dialog = FmDialog.NONE }) {
+            CloudSheet(
+                roots = roots,
+                inLocal = !inCloud,
+                onOpen = { openCloud(it); dialog = FmDialog.NONE },
+                onRemove = { CloudOps.disconnect(ctx, it); if (cloudTree == it.toString()) cloudTree = null; rootsTick++ },
+                onConnect = { dialog = FmDialog.NONE; runCatching { treePicker.launch(null) } },
+                onGetFiles = { dialog = FmDialog.NONE; runCatching { getFiles.launch(arrayOf("*/*")) } },
+            )
+        }
         FmDialog.NONE -> {}
     }
 }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CloudRow(n: CloudNode, selected: Boolean, selecting: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val cat = remember(n.name) { FileCategory.of(n.name) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (selecting) Checkbox(selected, { onClick() })
+        Box(
+            Modifier.size(42.dp).clip(RoundedCornerShape(8.dp)).background(
+                if (n.isDir) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else catColors.getValue(cat).copy(alpha = 0.18f),
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (n.isDir) Icons.Rounded.Folder else catIcon(cat), null,
+                tint = if (n.isDir) MaterialTheme.colorScheme.primary else catColors.getValue(cat),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(n.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(if (n.isDir) null else n.size.bytes(), if (n.modified > 0) ago(n.modified) else null).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CloudSheet(
+    roots: List<CloudRoot>,
+    inLocal: Boolean,
+    onOpen: (Uri) -> Unit,
+    onRemove: (Uri) -> Unit,
+    onConnect: () -> Unit,
+    onGetFiles: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(tr("Cloud & penyimpanan jaringan", "Cloud & network storage"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        if (roots.isNotEmpty()) {
+            Text(tr("Terhubung", "Connected"), style = MaterialTheme.typography.labelLarge)
+            roots.forEach { r ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Cloud, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(r.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Hint(r.app)
+                    }
+                    TextButton(onClick = { onOpen(r.tree) }) { Text(tr("Buka", "Open")) }
+                    IconButton(onClick = { onRemove(r.tree) }) { Icon(Icons.Rounded.LinkOff, tr("Putuskan", "Disconnect")) }
+                }
+            }
+            HorizontalDivider()
+        }
+        Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Rounded.AddLink, null); Spacer(Modifier.width(8.dp)); Text(tr("Hubungkan folder cloud", "Connect a cloud folder"))
+        }
+        Hint(
+            tr("Pilih OneDrive, Dropbox, Nextcloud, dll. di panel kiri pemilih, lalu buka folder dan ketuk \"Gunakan folder ini\". Aplikasi cloud-nya harus terpasang & sudah login.",
+                "Pick OneDrive, Dropbox, Nextcloud, etc. in the picker's side panel, open a folder and tap \"Use this folder\". The cloud app must be installed and signed in."),
+        )
+        if (inLocal) {
+            OutlinedButton(onClick = onGetFiles, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.CloudDownload, null); Spacer(Modifier.width(8.dp)); Text(tr("Ambil file dari cloud ke folder ini", "Get files from cloud into this folder"))
+            }
+        }
+        Hint(
+            tr("Google Drive tidak mengizinkan aplikasi lain menjelajah foldernya. Untuk Drive: pakai \"Ambil file dari cloud\" untuk mengunduh, dan tombol Upload (pilih file → Upload) untuk mengirim.",
+                "Google Drive doesn't let other apps browse its folders. For Drive: use \"Get files from cloud\" to download, and the Upload button (select files → Upload) to send."),
+        )
+    }
+}
+
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

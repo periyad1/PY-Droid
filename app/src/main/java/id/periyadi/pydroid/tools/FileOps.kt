@@ -15,7 +15,10 @@ import kotlin.coroutines.coroutineContext
 
 enum class ClipMode { COPY, MOVE }
 
-data class FileClip(val mode: ClipMode, val paths: List<String>)
+/** Papan klip: berisi file lokal ([paths]) dan/atau item cloud ([cloud]). */
+data class FileClip(val mode: ClipMode, val paths: List<String>, val cloud: List<CloudNode> = emptyList()) {
+    val size: Int get() = paths.size + cloud.size
+}
 
 data class OpProgress(val label: String, val done: Int, val total: Int, val current: String = "")
 
@@ -93,9 +96,56 @@ object FileOps {
                 fail++
             }
         }
+        // Item dari cloud → unduh ke folder lokal ini
+        for (n in c.cloud) {
+            coroutineContext.ensureActive()
+            try {
+                CloudOps.copyToLocal(ctx, n, target) { name -> done++; progress.value = OpProgress(label, done, maxOf(total, done), name) }
+                if (c.mode == ClipMode.MOVE) CloudOps.delete(ctx, listOf(n.uri))
+                ok++
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                fail++
+            }
+        }
         progress.value = null
         if (c.mode == ClipMode.MOVE) clip.value = null
-        if (scanned.isNotEmpty()) MediaScannerConnection.scanFile(ctx, scanned.toTypedArray(), null, null)
+        if (scanned.isNotEmpty() || c.cloud.isNotEmpty()) MediaScannerConnection.scanFile(ctx, arrayOf(target.absolutePath) + scanned.toTypedArray(), null, null)
+        return ok to fail
+    }
+
+    /** Tempel isi papan klip ke folder cloud. */
+    suspend fun pasteToCloud(ctx: Context, tree: android.net.Uri, parentDocId: String): Pair<Int, Int> {
+        val c = clip.value ?: return 0 to 0
+        var ok = 0
+        var fail = 0
+        var done = 0
+        val label = if (c.mode == ClipMode.COPY) tr("Mengunggah", "Uploading") else tr("Memindahkan", "Moving")
+        for (p in c.paths) {
+            coroutineContext.ensureActive()
+            val f = File(p)
+            try {
+                CloudOps.copyLocalToCloud(ctx, f, tree, parentDocId) { name -> done++; progress.value = OpProgress(label, done, 0, name) }
+                if (c.mode == ClipMode.MOVE) f.deleteRecursively()
+                ok++
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                fail++
+            }
+        }
+        for (n in c.cloud) {
+            coroutineContext.ensureActive()
+            try {
+                CloudOps.copyCloudToCloud(ctx, n, tree, parentDocId) { name -> done++; progress.value = OpProgress(label, done, 0, name) }
+                if (c.mode == ClipMode.MOVE) CloudOps.delete(ctx, listOf(n.uri))
+                ok++
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                fail++
+            }
+        }
+        progress.value = null
+        if (c.mode == ClipMode.MOVE) clip.value = null
         return ok to fail
     }
 
