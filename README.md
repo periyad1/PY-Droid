@@ -35,11 +35,7 @@ Tidak ada data yang dikirim ke luar HP, kecuali saat Anda menjalankan Speed test
 ## Build & rilis
 APK dirakit oleh GitHub Actions:
 - Setiap push ke `main` → APK dev di tab **Actions → artifact**.
-- Tag `vX.Y.Z` → APK di **Releases** (`PY-Droid-X.Y.Z.apk`).
-
-```
-git tag v1.0.0 && git push origin v1.0.0
-```
+- Rilis: **Actions → Build APK → Run workflow**, isi versi (mis. `1.0.1`) → APK di **Releases** (`PY-Droid-1.0.1.apk`). Push tag `vX.Y.Z` juga bisa.
 
 Penandatanganan: memakai `keystore/pydroid-dev.jks` (kunci proyek tetap, agar update bisa dipasang di atas versi lama). Untuk kunci pribadi, isi Secrets `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` — lalu copot versi lama sekali karena tanda tangan berubah.
 
