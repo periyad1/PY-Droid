@@ -5,9 +5,9 @@ import java.io.File
 
 data class BatSample(val ts: Long, val level: Int, val tempC: Float, val charging: Boolean, val currentMa: Int?)
 
-/** Log baterai sederhana (CSV di penyimpanan aplikasi), disimpan 3 hari terakhir. */
+/** Log baterai sederhana (CSV di penyimpanan aplikasi), disimpan 7 hari terakhir. */
 object BatteryLog {
-    private const val KEEP_MS = 3 * 24 * 3600_000L
+    private const val KEEP_MS = 7 * 24 * 3600_000L
     private var lastWrite: BatSample? = null
 
     private fun file(ctx: Context) = File(ctx.filesDir, "battery_log.csv")
@@ -21,7 +21,7 @@ object BatteryLog {
         val f = file(ctx)
         f.appendText("${s.ts},${s.level},${(s.tempC * 10).toInt()},${if (s.charging) 1 else 0},${s.currentMa ?: ""}\n")
         // pangkas sesekali
-        if (f.length() > 200_000) {
+        if (f.length() > 600_000) {
             val cut = System.currentTimeMillis() - KEEP_MS
             val keep = f.readLines().filter { (it.substringBefore(',').toLongOrNull() ?: 0) >= cut }
             f.writeText(keep.joinToString("\n", postfix = "\n"))

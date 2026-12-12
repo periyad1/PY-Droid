@@ -1,5 +1,8 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.ui.components.StatGrid
+import id.periyadi.pydroid.ui.components.Stat
+import id.periyadi.pydroid.ui.components.DetailHero
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -82,6 +85,32 @@ fun RamScreen() {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            val m = mem
+            val live = id.periyadi.pydroid.data.LiveMetrics.state.value.snapshot
+            val avail = m?.let { it.free + it.cache } ?: live?.ramAvail ?: 0L
+            val total = m?.total ?: live?.ramTotal ?: 1L
+            val txt = avail.bytes()
+            DetailHero(
+                value = txt.substringBefore(' '), unit = txt.substringAfter(' '),
+                title = tr("tersedia", "available"),
+                line = tr("dari ${total.bytes()} · termasuk cache", "of ${total.bytes()} · incl. cache"),
+                progress = 1f - avail.toFloat() / total,
+                color = if (avail.toFloat() / total < 0.12f) androidx.compose.ui.graphics.Color(0xFFFF6B6B) else MaterialTheme.colorScheme.primary,
+            )
+        }
+        apps?.let { list ->
+            item {
+                StatGrid(
+                    listOf(
+                        Stat(tr("Di latar", "In background"), "${list.count { it.serviceSince != null }}", tr("aplikasi dengan layanan aktif", "apps with a running service")),
+                        Stat(tr("Baru dipakai", "Recently used"), "${list.count { it.serviceSince == null }}", tr("dalam 1 jam terakhir", "in the last hour")),
+                        Stat(tr("Perlu ditinjau", "To review"), "${list.count { it.advice() != null }}", tr("lama di latar, jarang dibuka", "long in background, rarely opened"), if (list.any { it.advice() != null }) Warn else Good),
+                        Stat("RAM Plus", mem?.takeIf { it.swapTotal > 0 }?.swapUsed?.bytes() ?: "–", mem?.takeIf { it.swapTotal > 0 }?.let { tr("dari ${it.swapTotal.bytes()}", "of ${it.swapTotal.bytes()}") }),
+                    ),
+                )
+            }
+        }
         item { MemCard(mem) }
         item {
             SectionCard(tr("Bersihkan RAM", "Clear RAM"), Icons.Rounded.Memory) {

@@ -1,5 +1,8 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.ui.components.StatGrid
+import id.periyadi.pydroid.ui.components.Stat
+import id.periyadi.pydroid.ui.components.DetailHero
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -176,8 +179,29 @@ fun CleanerScreen() {
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                val free = st.availableBytes.bytes()
+                val usedF = 1f - st.availableBytes.toFloat() / st.totalBytes
+                DetailHero(
+                    value = free.substringBefore(' '), unit = free.substringAfter(' '),
+                    title = tr("bebas", "free"),
+                    line = tr("dari ${st.totalBytes.bytes()} · ${(usedF * 100).toInt()}% terpakai", "of ${st.totalBytes.bytes()} · ${(usedF * 100).toInt()}% used"),
+                    progress = usedF,
+                    color = if (usedF > 0.9f) Danger else if (usedF > 0.8f) Warn else MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (r != null) item {
+                StatGrid(
+                    listOf(
+                        Stat(tr("Duplikat", "Duplicates"), r.duplicateWaste.bytes(), tr("${r.duplicates.size} grup bisa dihemat", "${r.duplicates.size} groups to reclaim"), if (r.duplicateWaste > 500_000_000) Warn else null),
+                        Stat(tr("File besar", "Large files"), "${r.large.size}", r.large.sumOf { it.size }.bytes()),
+                        Stat(tr("Unduhan lama", "Old downloads"), "${r.oldDownloads.size}", r.oldDownloads.sumOf { it.size }.bytes()),
+                        Stat(tr("APK sisa", "Leftover APKs"), "${r.apks.size}", r.apks.sumOf { it.size }.bytes()),
+                    ),
+                )
+            }
             item {
                 SectionCard(tr("Penyimpanan", "Storage"), Icons.Rounded.FolderOpen) {
                     val used = st.totalBytes - st.availableBytes

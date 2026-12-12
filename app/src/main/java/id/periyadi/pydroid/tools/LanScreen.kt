@@ -1,5 +1,8 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.ui.components.StatGrid
+import id.periyadi.pydroid.ui.components.Stat
+import id.periyadi.pydroid.ui.components.DetailHero
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -56,6 +59,14 @@ fun LanScreen() {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (s.finishedAt > 0 || s.running) item {
+            DetailHero(
+                value = "${s.hosts.size}", unit = tr("perangkat", "devices"),
+                title = if (s.running) tr("memindai…", "scanning…") else tr("terdeteksi", "detected"),
+                line = s.subnet,
+                progress = if (s.running) s.progress else null,
+            )
+        }
         item {
             SectionCard(tr("Perangkat di jaringan ini", "Devices on this network"), Icons.Rounded.Lan) {
                 s.subnet?.let { Text(tr("Jaringan: $it", "Network: $it"), style = MaterialTheme.typography.bodyMedium) }

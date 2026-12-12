@@ -1,5 +1,8 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.ui.components.StatGrid
+import id.periyadi.pydroid.ui.components.Stat
+import id.periyadi.pydroid.ui.components.DetailHero
 import id.periyadi.pydroid.util.tr
 import android.content.Context
 import android.content.Intent
@@ -148,6 +151,16 @@ fun AppManagerScreen() {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item {
+            val user = apps.count { !it.system }
+            val total = apps.filter { !it.system }.mapNotNull { it.totalBytes }.sum()
+            DetailHero(
+                value = "$user", unit = tr("aplikasi", "apps"),
+                title = tr("terpasang oleh Anda", "installed by you"),
+                line = if (total > 0) tr("Total ${total.bytes()} · ${apps.size - user} aplikasi sistem", "Total ${total.bytes()} · ${apps.size - user} system apps")
+                else tr("${apps.size - user} aplikasi sistem", "${apps.size - user} system apps"),
+            )
+        }
         if (!usage) item {
             SectionCard(tr("Aktifkan akses penggunaan", "Enable usage access"), Icons.Rounded.QueryStats) {
                 Text(tr("Agar ukuran aplikasi, pemakaian data internet, dan waktu layar bisa ditampilkan, izinkan PY-Droid di menu \"Akses data penggunaan\".", "To show app sizes, data usage and screen time, allow PY-Droid under \"Usage data access\"."))

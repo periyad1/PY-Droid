@@ -1,5 +1,8 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.ui.components.StatGrid
+import id.periyadi.pydroid.ui.components.Stat
+import id.periyadi.pydroid.ui.components.DetailHero
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -79,6 +82,15 @@ fun PermScreen() {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (apps.isNotEmpty()) item {
+            val high = base.count { it.score >= 9 }
+            DetailHero(
+                value = "$high", unit = tr("aplikasi", "apps"),
+                title = tr("berisiko tinggi", "high risk"),
+                line = tr("dari ${base.size} aplikasi · ${base.count { it.sideloaded }} dari luar toko", "of ${base.size} apps · ${base.count { it.sideloaded }} sideloaded"),
+                color = if (high > 0) Danger else Good,
+            )
+        }
         item {
             SectionCard(tr("Ringkasan izin berisiko", "Sensitive permission summary"), Icons.Rounded.Security) {
                 if (loading && apps.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())

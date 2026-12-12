@@ -1,5 +1,12 @@
 package id.periyadi.pydroid.battery
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import id.periyadi.pydroid.ui.components.DetailHero
+import id.periyadi.pydroid.ui.components.Panel
+import id.periyadi.pydroid.ui.components.Segmented
+import id.periyadi.pydroid.ui.components.Stat
+import id.periyadi.pydroid.ui.components.StatGrid
+import id.periyadi.pydroid.ui.components.TipCard
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -71,8 +78,12 @@ fun BatteryScreen() {
     val on by BatteryService.running.collectAsStateWithLifecycle()
     val live by LiveMetrics.state.collectAsStateWithLifecycle()
     var tick by remember { mutableIntStateOf(0) }
+    var range by rememberSaveable { mutableIntStateOf(0) } // 0 = 24 jam, 1 = 7 hari
     LaunchedEffect(Unit) { while (true) { delay(30_000); tick++ } }
-    val log by produceState(emptyList<BatSample>(), tick, on) { value = withContext(Dispatchers.IO) { BatteryLog.read(ctx) } }
+    val log24 by produceState(emptyList<BatSample>(), tick, on) { value = withContext(Dispatchers.IO) { BatteryLog.read(ctx) } }
+    val logRange by produceState(emptyList<BatSample>(), tick, on, range) {
+        value = withContext(Dispatchers.IO) { BatteryLog.read(ctx, if (range == 0) 24 * 3600_000L else 7 * 24 * 3600_000L) }
+    }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         AppSettings.update(ctx) { it.copy(batteryGuard = true) }
@@ -99,87 +110,105 @@ fun BatteryScreen() {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
-            SectionCard(tr("Pemantau latar", "Background monitor"), Icons.Rounded.NotificationsActive, trailing = {
-                Switch(on || p.batteryGuard, { setGuard(it) })
-            }) {
-                Text(
-                    tr("Mencatat riwayat baterai terus-menerus, memberi peringatan batas isi & suhu, dan memperbarui widget tiap menit. Sangat hemat: hanya bangun saat sistem melaporkan perubahan baterai.",
-                        "Keeps logging battery history, alerts on charge limit & temperature, and refreshes the widget every minute. Very light: it only wakes when the system reports a battery change."),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (!on) Hint(tr("Saat mati, riwayat hanya tercatat ketika PY-Droid dibuka.", "When off, history is only logged while PY-Droid is open."))
-            }
-        }
-
-        if (b != null) item {
-            SectionCard(tr("Perkiraan", "Estimate"), Icons.Rounded.Timer) {
-                val rate = BatteryLog.ratePerHour(log, b.charging)
-                when {
-                    b.charging -> {
-                        val toLimit = (p.chargeLimit - b.levelPct).coerceAtLeast(0)
-                        val toFull = 100 - b.levelPct
-                        if (rate != null && rate > 0) {
-                            InfoRow(tr("Laju isi", "Charge rate"), "+${f1(rate)}%/" + tr("jam", "h"))
-                            if (toLimit > 0) InfoRow(tr("Sampai ${p.chargeLimit}%", "To ${p.chargeLimit}%"), hm(toLimit / rate))
-                            InfoRow(tr("Sampai penuh", "To full"), hm(toFull / rate) + tr(" (melambat di atas 80%)", " (slows above 80%)"))
-                        } else Hint(tr("Menghitung laju pengisian… (butuh ±10 menit data)", "Measuring charge rate… (needs ~10 min of data)"))
-                    }
+        if (b != null) {
+            item {
+                val rate = BatteryLog.ratePerHour(log24, b.charging)
+                val watts = b.currentMa?.let { abs(it) / 1000.0 * (b.voltageMv / 1000.0) }
+                val title = if (b.charging) tr("Mengisi", "Charging") + (watts?.let { " · ${it.roundToInt()} W" } ?: "") else b.status
+                val line = when {
+                    b.charging && rate != null && rate > 0 && b.levelPct < p.chargeLimit ->
+                        tr("Sampai ${p.chargeLimit}% ± ${hm((p.chargeLimit - b.levelPct) / rate)}", "To ${p.chargeLimit}% ~ ${hm((p.chargeLimit - b.levelPct) / rate)}")
+                    b.charging -> tr("Menghitung laju pengisian…", "Measuring charge rate…")
                     else -> {
                         val cur = b.currentMa?.let { abs(it) }?.takeIf { it > 50 }
                         val chg = b.chargeCounterMah
-                        if (cur != null && chg != null) InfoRow(tr("Sisa (pemakaian saat ini)", "Left (current usage)"), hm(chg.toDouble() / cur))
-                        if (rate != null && rate < 0) {
-                            InfoRow(tr("Laju pengurasan", "Drain rate"), "${f1(rate)}%/" + tr("jam", "h"))
-                            InfoRow(tr("Sisa (rata-rata 1 jam)", "Left (1-hour average)"), hm(b.levelPct / -rate))
-                        } else if (cur == null) Hint(tr("Menghitung laju pengurasan…", "Measuring drain rate…"))
+                        when {
+                            rate != null && rate < 0 -> tr("Sisa ± ${hm(b.levelPct / -rate)} (rata-rata 1 jam)", "~${hm(b.levelPct / -rate)} left (1-hour average)")
+                            cur != null && chg != null -> tr("Sisa ± ${hm(chg.toDouble() / cur)} (pemakaian saat ini)", "~${hm(chg.toDouble() / cur)} left (current usage)")
+                            else -> tr("Menghitung sisa waktu…", "Estimating time left…")
+                        }
                     }
                 }
+                DetailHero(
+                    value = "${b.levelPct}", unit = "%", title = title, line = line,
+                    color = if (b.charging) Good else if (b.levelPct <= 15) androidx.compose.ui.graphics.Color(0xFFFF6B6B) else MaterialTheme.colorScheme.primary,
+                    progress = b.levelPct / 100f,
+                    marker = if (p.chargeLimit < 100) p.chargeLimit / 100f else null,
+                    scaleLabels = Triple("0%", if (p.chargeLimit < 100) tr("batas isi ${p.chargeLimit}%", "charge limit ${p.chargeLimit}%") else "", "100%"),
+                )
+            }
+            item {
+                StatGrid(
+                    listOf(
+                        Stat(
+                            tr("Kesehatan", "Health"), b.healthPct?.let { "$it%" } ?: "–",
+                            listOfNotNull(b.health, b.fullMah?.let { "$it mAh" }).joinToString(" · "),
+                            if ((b.healthPct ?: 100) >= 85) Good else Warn,
+                        ),
+                        Stat(tr("Siklus isi", "Charge cycles"), b.cycleCount?.toString() ?: "–", if (b.cycleCount != null) tr("dari ± 800 umur desain", "of ~800 design life") else tr("tidak disediakan sistem", "not provided by system")),
+                        Stat(tr("Suhu", "Temperature"), "${f1(b.tempC)} °C", if (b.tempC >= 40) tr("Hangat", "Warm") else tr("Normal", "Normal"), if (b.tempC >= 40) Warn else Good),
+                        Stat(
+                            tr("Arus", "Current"), b.currentMa?.let { (if (it > 0) "+" else "") + "%,d".format(it).replace(',', '.') + " mA" } ?: "–",
+                            "${f1(b.voltageMv / 1000f)} V · ${b.plugged}",
+                        ),
+                    ),
+                )
             }
         }
 
         item {
-            SectionCard(tr("Riwayat 24 jam", "Last 24 hours"), Icons.Rounded.History, trailing = {
-                TextButton(onClick = { BatteryLog.clear(ctx); tick++ }) { Text(tr("Hapus", "Clear")) }
-            }) {
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Riwayat", "History"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Segmented(listOf(tr("24 jam", "24 h"), tr("7 hari", "7 days")), range) { range = it }
+                }
+                val log = logRange
                 if (log.size < 2) Hint(tr("Belum cukup data. Nyalakan pemantau latar agar riwayat terekam walau aplikasi ditutup.",
                     "Not enough data yet. Turn on the background monitor to log history even when the app is closed."))
                 else {
-                    Text(tr("Level baterai (%)", "Battery level (%)"), style = MaterialTheme.typography.labelLarge)
-                    HistoryChart(log, { it.level.toFloat() }, 0f, 100f, Accent, showCharging = true)
-                    Text(tr("Suhu (°C)", "Temperature (°C)"), style = MaterialTheme.typography.labelLarge)
+                    Text(tr("Level baterai (%)", "Battery level (%)"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    HistoryChart(log, { it.level.toFloat() }, 0f, 100f, MaterialTheme.colorScheme.primary, showCharging = true, limit = if (p.chargeLimit < 100) p.chargeLimit.toFloat() else null)
+                    Text(tr("Suhu (°C)", "Temperature (°C)"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val tMin = (log.minOf { it.tempC } - 2).coerceAtMost(25f)
                     val tMax = (log.maxOf { it.tempC } + 2).coerceAtLeast(45f)
                     HistoryChart(log, { it.tempC }, tMin, tMax, Warn, limit = p.tempLimit.toFloat())
-                    val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+                    val fmt = SimpleDateFormat(if (range == 0) "HH:mm" else "d MMM HH:mm", id.periyadi.pydroid.util.Lang.locale)
                     Row {
-                        Text(fmt.format(Date(log.first().ts)), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                        Text(fmt.format(Date(log.last().ts)), style = MaterialTheme.typography.labelSmall)
+                        Text(fmt.format(Date(log.first().ts)), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(tr("sekarang", "now"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    InfoRow(tr("Suhu tertinggi", "Peak temperature"), "${f1(log.maxOf { it.tempC })}°C")
-                    InfoRow(tr("Level terendah", "Lowest level"), "${log.minOf { it.level }}%")
-                    Hint(tr("Area hijau = sedang mengisi daya.", "Green area = charging."))
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text(tr("Terendah ${log.minOf { it.level }}%", "Lowest ${log.minOf { it.level }}%"), style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Suhu maks ${f1(log.maxOf { it.tempC })} °C", "Peak ${f1(log.maxOf { it.tempC })} °C"), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Hint(tr("Area hijau = sedang mengisi daya. Garis jingga = batas.", "Green area = charging. Orange line = limit."))
                 }
             }
         }
 
         item {
-            SectionCard(tr("Peringatan", "Alerts"), Icons.Rounded.BatteryChargingFull) {
+            Panel {
+                Text(tr("Pemantau & peringatan", "Monitor & alerts"), style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("Batas isi", "Charge limit"), Modifier.weight(1f))
-                    Text(if (p.chargeLimit >= 100) tr("Mati", "Off") else "${p.chargeLimit}%", fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Pemantau latar", "Background monitor"), fontWeight = FontWeight.SemiBold)
+                        Text(tr("Riwayat, peringatan & widget tiap menit", "History, alerts & widget every minute"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(on || p.batteryGuard, { setGuard(it) })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Batas isi", "Charge limit"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text(if (p.chargeLimit >= 100) tr("Mati", "Off") else "${p.chargeLimit}%", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 }
                 Slider(
                     value = p.chargeLimit.toFloat(), valueRange = 60f..100f, steps = 7,
                     onValueChange = { v -> AppSettings.update(ctx) { it.copy(chargeLimit = (v / 5).roundToInt() * 5) } },
                 )
-                Hint(tr("Notifikasi saat mengisi mencapai batas ini. Menjaga baterai di bawah 80–85% memperlambat penurunan kapasitas. One UI juga punya \"Perlindungan baterai\" (Pengaturan → Baterai) yang berhenti otomatis di 80%.",
-                    "Notifies when charging reaches this level. Keeping the battery under 80–85% slows capacity loss. One UI also has \"Battery protection\" (Settings → Battery) that stops at 80% automatically."))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("Batas suhu", "Temperature limit"), Modifier.weight(1f))
-                    Text("${p.tempLimit}°C", fontWeight = FontWeight.SemiBold)
+                    Text(tr("Batas suhu", "Temperature limit"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text("${p.tempLimit}°C", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 }
                 Slider(
                     value = p.tempLimit.toFloat(), valueRange = 36f..50f, steps = 13,
@@ -187,6 +216,10 @@ fun BatteryScreen() {
                 )
                 if (!on) Hint(tr("Peringatan hanya bekerja saat pemantau latar aktif.", "Alerts only work while the background monitor is on."))
             }
+        }
+        item {
+            TipCard(tr("Aktifkan Perlindungan baterai One UI (Pengaturan → Baterai → Perlindungan baterai) agar pengisian berhenti di 80% — kesehatan baterai bertahan lebih lama.",
+                "Turn on One UI Battery protection (Settings → Battery → Battery protection) so charging stops at 80% — battery health lasts longer."))
         }
     }
 }

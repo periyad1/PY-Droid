@@ -1,5 +1,8 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.ui.components.StatGrid
+import id.periyadi.pydroid.ui.components.Stat
+import id.periyadi.pydroid.ui.components.DetailHero
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -129,6 +132,18 @@ fun WifiScreen() {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        s.aps.firstOrNull { it.connected }?.let { c ->
+            item {
+                DetailHero(
+                    value = "${c.rssi}", unit = "dBm",
+                    title = c.ssid.ifEmpty { tr("Terhubung", "Connected") },
+                    line = tr("Kanal ${c.channel} · ${bandLabel(c.band)} · ${c.widthMhz} MHz", "Channel ${c.channel} · ${bandLabel(c.band)} · ${c.widthMhz} MHz") + (c.standard?.let { " · $it" } ?: ""),
+                    color = signalColor(c.rssi),
+                    progress = ((c.rssi + 100) / 70f).coerceIn(0f, 1f),
+                    scaleLabels = Triple(tr("lemah", "weak"), "", tr("sangat kuat", "excellent")),
+                )
+            }
+        }
         if (!hasPerm || !locOn) {
             item {
                 SectionCard(tr("Izin dibutuhkan", "Permission required"), Icons.Rounded.Wifi) {
