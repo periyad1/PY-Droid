@@ -11,6 +11,10 @@ on:
         description: 'Versi rilis (mis. 1.0.0). Kosongkan untuk build dev saja.'
         required: false
         default: ''
+      notes:
+        description: 'Catatan rilis singkat (tampil di dialog pembaruan aplikasi)'
+        required: false
+        default: ''
       lookup:
         description: 'Diagnosis: nama kelas teracak dari laporan crash (pisahkan spasi)'
         required: false
@@ -109,4 +113,4 @@ jobs:
           name: PY-Droid ${{ env.PY_VERSION_NAME }}
           target_commitish: ${{ github.sha }}
           files: PY-Droid-*.apk
-          generate_release_notes: true
+          body: ${{ github.event.inputs.notes }}

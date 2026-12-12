@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.periyadi.pydroid.data.AppSettings
 import id.periyadi.pydroid.data.Prefs
 import id.periyadi.pydroid.ui.screens.AboutScreen
+import id.periyadi.pydroid.ui.screens.UpdateDialog
 import id.periyadi.pydroid.ui.screens.SettingsScreen
 import id.periyadi.pydroid.ui.theme.isDark
 import kotlinx.coroutines.Dispatchers
@@ -138,6 +139,7 @@ class MainActivity : ComponentActivity() {
                 // Ganti bahasa/aksen → susun ulang seluruh UI agar semua teks & warna ikut berubah
                 key(prefs.lang, prefs.accent) { AppRoot() }
                 CrashDialog()
+                UpdateDialog()
             }
         }
     }

@@ -92,11 +92,12 @@ fun AboutScreen() {
                 }
             }
         }
+        item { UpdateCard() }
         item {
-            SectionCard(tr("Kode & pembaruan", "Source & updates"), Icons.Rounded.Code) {
+            SectionCard(tr("Kode sumber", "Source code"), Icons.Rounded.Code) {
                 InfoRow("GitHub", "periyad1/PY-Droid")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { open("${AppInfo.REPO}/releases/latest") }) { Text(tr("Cek versi terbaru", "Check latest version")) }
+                    FilledTonalButton(onClick = { open("${AppInfo.REPO}/releases") }) { Text(tr("Riwayat rilis", "Release history")) }
                     OutlinedButton(onClick = { open(AppInfo.REPO) }) { Text(tr("Buka repo", "Open repo")) }
                 }
             }

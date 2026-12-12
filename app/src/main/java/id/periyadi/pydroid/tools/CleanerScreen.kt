@@ -158,7 +158,8 @@ fun CleanerScreen() {
     }
 
     val r = result
-    val list: List<Any> = when (tab) {
+    val curTab = tab
+    val list: List<Any> = when (curTab) {
         CTab.LARGE -> r?.large ?: emptyList()
         CTab.DUP -> r?.duplicates ?: emptyList()
         CTab.OLD -> r?.oldDownloads ?: emptyList()
@@ -228,12 +229,12 @@ fun CleanerScreen() {
                         CTab.EMPTY to "${r.emptyDirs.size}",
                     )
                     ScrollableTabRow(
-                        selectedTabIndex = tab.ordinal,
+                        selectedTabIndex = curTab.ordinal,
                         edgePadding = 0.dp,
                         containerColor = MaterialTheme.colorScheme.background,
                     ) {
                         CTab.entries.forEach { t ->
-                            Tab(selected = tab == t, onClick = { tab = t }, text = { Text("${t.label} (${counts[t]})") })
+                            Tab(selected = curTab == t, onClick = { tab = t }, text = { Text("${t.label} (${counts[t]})") })
                         }
                     }
                 }
@@ -243,7 +244,7 @@ fun CleanerScreen() {
                 }
                 item {
                     Hint(
-                        when (tab) {
+                        when (curTab) {
                             CTab.LARGE -> tr("File ≥ 100 MB, terbesar di atas.", "Files ≥ 100 MB, largest first.")
                             CTab.DUP -> tr("Isi file identik (dicek dengan hash). File terbaru di tiap grup tidak dipilih otomatis.", "Identical content (verified by hash). The newest file in each group is never auto-selected.")
                             CTab.OLD -> tr("File di folder Download yang tidak diubah > ${Cleaner.OLD_DAYS} hari.", "Files in Download not modified for > ${Cleaner.OLD_DAYS} days.")
@@ -252,13 +253,13 @@ fun CleanerScreen() {
                         }
                     )
                 }
-                if (tab == CTab.DUP && r.duplicates.isNotEmpty()) item {
+                if (curTab == CTab.DUP && r.duplicates.isNotEmpty()) item {
                     TextButton(onClick = {
                         selected = selected + r.duplicates.flatMap { g -> g.drop(1).map { it.path } }
                     }) { Text(tr("Pilih semua salinan (sisakan 1 per grup)", "Select all copies (keep 1 per group)")) }
                 }
                 if (list.isEmpty()) item { Hint(tr("Tidak ada item.", "No items.")) }
-                when (tab) {
+                when (curTab) {
                     CTab.DUP -> r.duplicates.forEachIndexed { gi, g ->
                         item(key = "g$gi-${g.first().path}") {
                             Text(
@@ -283,8 +284,13 @@ fun CleanerScreen() {
                         }
                     }
                     else -> {
-                        @Suppress("UNCHECKED_CAST")
-                        itemsIndexed(list as List<FEntry>, key = { i, _ -> "${tab.name}$i" }) { _, e ->
+                        val files: List<FEntry> = when (curTab) {
+                            CTab.LARGE -> r.large
+                            CTab.OLD -> r.oldDownloads
+                            CTab.APK -> r.apks
+                            else -> emptyList()
+                        }
+                        itemsIndexed(files, key = { i, _ -> "${curTab.name}$i" }) { _, e ->
                             FileRow(e, e.path in selected) { on -> selected = if (on) selected + e.path else selected - e.path }
                         }
                     }
