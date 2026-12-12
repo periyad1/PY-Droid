@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">PY-Droid</string>
+    <string name="widget_desc">CPU, RAM, storage &amp; battery at a glance</string>
 </resources>

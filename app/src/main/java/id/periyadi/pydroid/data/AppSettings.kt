@@ -43,6 +43,10 @@ data class Prefs(
     val fmAscending: Boolean = true,
     val fmFoldersFirst: Boolean = true,
     val fmThumbs: Boolean = true,
+    // --- Pemantau baterai ---
+    val batteryGuard: Boolean = false,
+    val chargeLimit: Int = 80,
+    val tempLimit: Int = 42,
 ) {
     val hasBackground: Boolean get() = bgVersion > 0
 }
@@ -69,6 +73,9 @@ object AppSettings {
             fmAscending = sp.getBoolean("fmAscending", true),
             fmFoldersFirst = sp.getBoolean("fmFoldersFirst", true),
             fmThumbs = sp.getBoolean("fmThumbs", true),
+            batteryGuard = sp.getBoolean("batteryGuard", false),
+            chargeLimit = sp.getInt("chargeLimit", 80),
+            tempLimit = sp.getInt("tempLimit", 42),
         )
         apply(ctx, p, save = false)
     }
@@ -96,6 +103,9 @@ object AppSettings {
                 .putBoolean("fmAscending", p.fmAscending)
                 .putBoolean("fmFoldersFirst", p.fmFoldersFirst)
                 .putBoolean("fmThumbs", p.fmThumbs)
+                .putBoolean("batteryGuard", p.batteryGuard)
+                .putInt("chargeLimit", p.chargeLimit)
+                .putInt("tempLimit", p.tempLimit)
                 .apply()
         }
     }

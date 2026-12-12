@@ -1,0 +1,118 @@
+package id.periyadi.pydroid.tools
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.periyadi.pydroid.ui.components.Hint
+import id.periyadi.pydroid.ui.components.SectionCard
+import id.periyadi.pydroid.ui.theme.Danger
+import id.periyadi.pydroid.util.ago
+import id.periyadi.pydroid.util.tr
+
+private fun portName(p: Int) = when (p) {
+    80 -> "HTTP"; 443 -> "HTTPS"; 22 -> "SSH"; 445 -> "SMB"; 139 -> "NetBIOS"; 554 -> "RTSP"; 8080 -> "HTTP-alt"
+    8008, 8009 -> "Cast"; 9100 -> "Print"; 631 -> "IPP"; 62078 -> "iOS"; 5555 -> "ADB"; 53 -> "DNS"; 21 -> "FTP"
+    23 -> "Telnet"; 3389 -> "RDP"; 5000 -> "UPnP/NAS"; 1900 -> "UPnP"; else -> "$p"
+}
+
+@Composable
+fun LanScreen() {
+    val ctx = LocalContext.current
+    val s by LanScan.state.collectAsStateWithLifecycle()
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            SectionCard(tr("Perangkat di jaringan ini", "Devices on this network"), Icons.Rounded.Lan) {
+                s.subnet?.let { Text(tr("Jaringan: $it", "Network: $it"), style = MaterialTheme.typography.bodyMedium) }
+                if (s.running) {
+                    LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
+                    Hint(tr("Memindai… ${s.hosts.size} perangkat ditemukan", "Scanning… ${s.hosts.size} devices found"))
+                    Button(onClick = { LanScan.stop() }, colors = ButtonDefaults.buttonColors(containerColor = Danger)) { Text(tr("Hentikan", "Stop")) }
+                } else {
+                    if (s.finishedAt > 0) Hint(tr("${s.hosts.size} perangkat · dipindai ${ago(s.finishedAt)}", "${s.hosts.size} devices · scanned ${ago(s.finishedAt)}"))
+                    Button(onClick = { LanScan.start(ctx) }) { Text(if (s.finishedAt > 0) tr("Pindai ulang", "Scan again") else tr("Mulai pindai", "Start scan")) }
+                }
+                s.error?.let { Text(it, color = Danger) }
+                Hint(tr("Memeriksa 254 alamat di Wi-Fi Anda (±20–40 detik). Android 10+ menyembunyikan alamat MAC, jadi merek perangkat ditebak dari nama & layanan yang terbuka.",
+                    "Checks 254 addresses on your Wi-Fi (~20–40 s). Android 10+ hides MAC addresses, so device types are guessed from names & open services."))
+            }
+        }
+        items(s.hosts, key = { it.ip }) { h -> HostRow(h) { open(ctx, h) } }
+    }
+}
+
+private fun open(ctx: android.content.Context, h: LanHost) {
+    val url = when {
+        443 in h.ports -> "https://${h.ip}"
+        80 in h.ports -> "http://${h.ip}"
+        8080 in h.ports -> "http://${h.ip}:8080"
+        h.isGateway -> "http://${h.ip}"
+        else -> null
+    } ?: return
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+@Composable
+private fun HostRow(h: LanHost, onOpen: () -> Unit) {
+    val hasWeb = 80 in h.ports || 443 in h.ports || 8080 in h.ports || h.isGateway
+    SectionCard(
+        h.upnp?.substringBefore(" · ")?.ifBlank { null } ?: h.name ?: h.ip,
+        when {
+            h.isSelf -> Icons.Rounded.PhoneAndroid
+            h.isGateway -> Icons.Rounded.Router
+            else -> Icons.Rounded.Devices
+        },
+        modifier = if (hasWeb && !h.isSelf) Modifier.clickable(onClick = onOpen) else Modifier,
+        trailing = { h.latencyMs?.let { Text("$it ms", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace) } },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(h.ip, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(10.dp))
+            Text(h.kind(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        }
+        val extra = listOfNotNull(
+            h.name?.takeIf { it != h.ip && !h.isSelf },
+            h.upnp?.substringAfter(" · ", "")?.ifBlank { null },
+        )
+        if (extra.isNotEmpty()) Text(extra.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (h.ports.isNotEmpty()) Text(
+            tr("Layanan: ", "Services: ") + h.ports.joinToString("  ") { portName(it) },
+            style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
+        )
+        if (hasWeb && !h.isSelf) Hint(tr("Ketuk untuk membuka panel web", "Tap to open its web panel"))
+    }
+}

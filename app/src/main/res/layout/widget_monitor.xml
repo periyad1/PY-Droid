@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="14dp" android:background="@drawable/widget_bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="PY-Droid" android:textColor="#2EC4B6" android:textSize="13sp" android:textStyle="bold" />
+        <TextView android:id="@+id/w_time" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" android:text="" android:textColor="#6B7380" android:textSize="11sp" />
+        <ImageView android:id="@+id/w_refresh" android:layout_width="28dp" android:layout_height="28dp"
+            android:padding="4dp" android:src="@drawable/ic_refresh_small" android:contentDescription="Refresh" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="6dp">
+        <TextView android:id="@+id/w_cpu_label" android:layout_width="62dp" android:layout_height="wrap_content"
+            android:text="CPU" android:textColor="#A9B1BD" android:textSize="12sp" />
+        <ProgressBar android:id="@+id/w_cpu_bar" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="6dp"
+            android:max="100" android:progress="0" android:progressTint="#2EC4B6" android:progressBackgroundTint="#33FFFFFF" />
+        <TextView android:id="@+id/w_cpu" android:layout_width="64dp" android:layout_height="wrap_content"
+            android:gravity="end" android:text="–" android:textColor="#E6E9EF" android:textSize="12sp"
+            android:textStyle="bold" android:fontFamily="monospace" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="6dp">
+        <TextView android:id="@+id/w_ram_label" android:layout_width="62dp" android:layout_height="wrap_content"
+            android:text="RAM" android:textColor="#A9B1BD" android:textSize="12sp" />
+        <ProgressBar android:id="@+id/w_ram_bar" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="6dp"
+            android:max="100" android:progress="0" android:progressTint="#2EC4B6" android:progressBackgroundTint="#33FFFFFF" />
+        <TextView android:id="@+id/w_ram" android:layout_width="64dp" android:layout_height="wrap_content"
+            android:gravity="end" android:text="–" android:textColor="#E6E9EF" android:textSize="12sp"
+            android:textStyle="bold" android:fontFamily="monospace" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="6dp">
+        <TextView android:id="@+id/w_sto_label" android:layout_width="62dp" android:layout_height="wrap_content"
+            android:text="Storage" android:textColor="#A9B1BD" android:textSize="12sp" />
+        <ProgressBar android:id="@+id/w_sto_bar" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="6dp"
+            android:max="100" android:progress="0" android:progressTint="#2EC4B6" android:progressBackgroundTint="#33FFFFFF" />
+        <TextView android:id="@+id/w_sto" android:layout_width="64dp" android:layout_height="wrap_content"
+            android:gravity="end" android:text="–" android:textColor="#E6E9EF" android:textSize="12sp"
+            android:textStyle="bold" android:fontFamily="monospace" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="6dp">
+        <TextView android:id="@+id/w_bat_label" android:layout_width="62dp" android:layout_height="wrap_content"
+            android:text="Battery" android:textColor="#A9B1BD" android:textSize="12sp" />
+        <ProgressBar android:id="@+id/w_bat_bar" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="6dp"
+            android:max="100" android:progress="0" android:progressTint="#2EC4B6" android:progressBackgroundTint="#33FFFFFF" />
+        <TextView android:id="@+id/w_bat" android:layout_width="64dp" android:layout_height="wrap_content"
+            android:gravity="end" android:text="–" android:textColor="#E6E9EF" android:textSize="12sp"
+            android:textStyle="bold" android:fontFamily="monospace" />
+    </LinearLayout>
+    <TextView android:id="@+id/w_extra" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="6dp" android:text="" android:textColor="#A9B1BD" android:textSize="11sp" />
+</LinearLayout>

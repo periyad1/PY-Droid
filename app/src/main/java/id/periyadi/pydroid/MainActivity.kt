@@ -1,5 +1,10 @@
 package id.periyadi.pydroid
 
+import id.periyadi.pydroid.battery.BatteryScreen
+import id.periyadi.pydroid.battery.BatteryService
+import id.periyadi.pydroid.tools.LanScreen
+import id.periyadi.pydroid.tools.PermScreen
+import id.periyadi.pydroid.widget.WidgetUpdater
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
@@ -108,6 +113,9 @@ enum class Tool(private val idL: String, private val enL: String) {
     PING("Ping & DNS", "Ping & DNS"),
     WIFI("Wi-Fi Analyzer", "Wi-Fi Analyzer"),
     FILES("File Manager", "File Manager"),
+    BATTERY("Riwayat Baterai", "Battery History"),
+    LAN("Pemindai Jaringan", "Network Scanner"),
+    PERMS("Audit Izin Aplikasi", "App Permission Audit"),
     SETTINGS("Pengaturan", "Settings"),
     ABOUT("Tentang PY-Droid", "About PY-Droid");
 
@@ -119,12 +127,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
         AppSettings.init(this)
+        if (AppSettings.prefs.value.batteryGuard && !BatteryService.running.value) runCatching { BatteryService.start(this) }
         enableEdgeToEdge()
         val sampler = Sampler(this)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
                     LiveMetrics.tick(sampler)
+                    runCatching { WidgetUpdater.maybeUpdate(this@MainActivity, LiveMetrics.state.value.snapshot) }
                     delay(1000)
                 }
             }
@@ -262,6 +272,9 @@ fun AppRoot() {
                 Tool.PING -> PingScreen()
                 Tool.WIFI -> WifiScreen()
                 Tool.FILES -> FileManagerScreen()
+                Tool.BATTERY -> BatteryScreen()
+                Tool.LAN -> LanScreen()
+                Tool.PERMS -> PermScreen()
                 Tool.SETTINGS -> SettingsScreen()
                 Tool.ABOUT -> AboutScreen()
                 null -> when (tab) {

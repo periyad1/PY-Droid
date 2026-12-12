@@ -86,7 +86,7 @@ private object IconCache {
 }
 
 @Composable
-private fun AppIcon(pkg: String, size: Int = 40) {
+internal fun AppIcon(pkg: String, size: Int = 40) {
     val ctx = LocalContext.current
     val bmp by produceState<ImageBitmap?>(IconCache.cache.get(pkg), pkg) {
         if (value == null) {

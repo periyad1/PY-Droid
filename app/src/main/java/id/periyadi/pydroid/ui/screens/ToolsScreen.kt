@@ -1,5 +1,10 @@
 package id.periyadi.pydroid.ui.screens
 
+import id.periyadi.pydroid.widget.WidgetUpdater
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import id.periyadi.pydroid.util.tr
 import android.Manifest
 import android.content.Intent
@@ -106,6 +111,28 @@ fun ToolsScreen(onOpen: (Tool) -> Unit) {
         }
         item { ToolCard(Icons.Rounded.CleaningServices, tr("Pembersih & Analisis File", "Cleaner & File Analysis"), tr("File besar, duplikat, unduhan lama, APK sisa, folder kosong", "Large files, duplicates, old downloads, leftover APKs, empty folders")) { onOpen(Tool.CLEANER) } }
         item { ToolCard(Icons.Rounded.Apps, tr("Manajer Aplikasi", "App Manager"), tr("Ukuran, pemakaian data, waktu layar, ekspor APK, copot", "Size, data usage, screen time, APK export, uninstall")) { onOpen(Tool.APPS) } }
+        item {
+            ToolCard(Icons.Rounded.BatteryChargingFull, tr("Riwayat & Peringatan Baterai", "Battery History & Alerts"),
+                tr("Grafik 24 jam, perkiraan sisa waktu, peringatan batas isi 80% & suhu", "24-hour chart, time-left estimate, 80% charge & temperature alerts")) { onOpen(Tool.BATTERY) }
+        }
+        item {
+            ToolCard(Icons.Rounded.Lan, tr("Pemindai Jaringan", "Network Scanner"),
+                tr("Perangkat yang terhubung ke Wi-Fi Anda, layanan terbuka, panel router", "Devices on your Wi-Fi, open services, router panel")) { onOpen(Tool.LAN) }
+        }
+        item {
+            ToolCard(Icons.Rounded.Security, tr("Audit Izin Aplikasi", "App Permission Audit"),
+                tr("Aplikasi yang bisa akses lokasi, kamera, mikrofon, SMS, aksesibilitas, dll.", "Apps with location, camera, mic, SMS, accessibility access & more")) { onOpen(Tool.PERMS) }
+        }
+        item {
+            ToolCard(Icons.Rounded.Widgets, tr("Widget Layar Utama", "Home Screen Widget"),
+                tr("Ketuk untuk menambahkan widget CPU/RAM/baterai ke beranda", "Tap to add the CPU/RAM/battery widget to your home screen")) {
+                if (!WidgetUpdater.requestPin(ctx)) android.widget.Toast.makeText(
+                    ctx,
+                    tr("Tekan lama layar utama → Widget → PY-Droid", "Long-press the home screen → Widgets → PY-Droid"),
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
         item { ToolCard(Icons.Rounded.Speed, "Speed Test", tr("Ping, jitter, unduh & unggah (server Cloudflare)", "Ping, jitter, download & upload (Cloudflare servers)")) { onOpen(Tool.SPEED) } }
         item {
             ToolCard(Icons.Rounded.WifiFind, "Wi-Fi Analyzer", tr("Jaringan Wi-Fi sekitar, sinyal, kanal, grafik & saran kanal", "Nearby Wi-Fi networks, signal, channels, graph & best channel")) { onOpen(Tool.WIFI) }
