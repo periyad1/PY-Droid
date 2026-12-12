@@ -38,6 +38,11 @@ object FileOpener {
         if (f.isDirectory) {
             openFolder(ctx, f); return
         }
+        if (FileCategory.of(f.name) == FileCategory.APK) {
+            // PY-Droid sengaja tidak punya izin memasang aplikasi; APK dibuka dari My Files
+            toast(ctx, tr("File APK dibuka di My Files. Ketuk file di sana untuk memasang.", "APK files open in My Files. Tap the file there to install it."))
+            openFolder(ctx, f.parentFile ?: f); return
+        }
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
         val mime = mimeOf(f.name)
         val intent = Intent(Intent.ACTION_VIEW)
