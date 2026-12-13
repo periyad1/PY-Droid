@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Icon
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -191,6 +193,52 @@ fun ThermalScreen() {
         }
 
         item { QuickActions(ctx) }
+
+        item {
+            val cleaner = remember { id.periyadi.pydroid.data.RamCleaner.detect(ctx) }
+            SectionCard(tr("Tindakan cepat", "Quick actions"), Icons.Rounded.Bolt) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = { perform(ctx, ThermalGuard.Act.Brightness) }, modifier = Modifier.weight(1f)) {
+                        Text(tr("Turunkan kecerahan", "Lower brightness"), maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
+                    FilledTonalButton(onClick = {
+                        runCatching { ctx.startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }, modifier = Modifier.weight(1f)) {
+                        Text(tr("Hemat daya", "Power saving"), maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { perform(ctx, ThermalGuard.Act.BatterySettings) }, modifier = Modifier.weight(1f)) {
+                        Text(tr("Pengaturan baterai", "Battery settings"), maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(onClick = { perform(ctx, ThermalGuard.Act.RamScreen) }, modifier = Modifier.weight(1f)) {
+                        Text(tr("Aplikasi aktif", "Active apps"), maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Button(
+                    onClick = {
+                        if (cleaner == null || !id.periyadi.pydroid.data.RamCleaner.open(ctx, cleaner)) {
+                            Toast.makeText(ctx, tr("Pembersih bawaan tidak ada — tutup aplikasi lewat daftar aplikasi aktif", "No built-in cleaner — close apps from the active apps list"), Toast.LENGTH_LONG).show()
+                            Nav.request.value = Tool.RAM
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (cleaner != null && !cleaner.devOnly) tr("Tutup aplikasi latar (${cleaner.name})", "Close background apps (${cleaner.name})")
+                        else tr("Tutup aplikasi latar", "Close background apps"),
+                        maxLines = 1,
+                    )
+                }
+                Hint(
+                    if (cleaner != null && !cleaner.devOnly)
+                        tr("Android tidak mengizinkan aplikasi menutup aplikasi lain secara langsung. Tombol ini membuka ${cleaner.name}; ketuk \"Bersihkan sekarang\" di sana.",
+                            "Android doesn't let apps close other apps directly. This opens ${cleaner.name}; tap \"Clean now\" there.")
+                    else tr("Android tidak mengizinkan aplikasi menutup aplikasi lain secara langsung; gunakan Paksa berhenti per aplikasi atau geser dari layar Terbaru.",
+                        "Android doesn't let apps close other apps directly; use Force stop per app or swipe them away in Recents."),
+                )
+            }
+        }
 
         ep?.let { e ->
             item {
