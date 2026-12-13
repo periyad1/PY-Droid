@@ -128,6 +128,24 @@ object RamCleaner {
     }
 
     private fun cmp(pkg: String, cls: String) = Intent().setClassName(pkg, cls)
+    /**
+     * Cari layar di dalam [pkgs] yang namanya mengandung salah satu [keys] (urutan = prioritas),
+     * mis. "Space cleanup" di i Manager vivo yang nama kelasnya berbeda tiap versi Funtouch/OriginOS.
+     */
+    private fun find(ctx: Context, keys: List<String>, vararg pkgs: String): List<Intent> {
+        val out = mutableListOf<Intent>()
+        for (p in pkgs) {
+            val acts = try {
+                ctx.packageManager.getPackageInfo(p, PackageManager.GET_ACTIVITIES).activities.orEmpty()
+                    .filter { it.exported && it.enabled && it.permission == null }
+            } catch (_: Throwable) { emptyList() }
+            for (k in keys) acts.filter { it.name.lowercase().contains(k) }
+                .sortedBy { it.name.length }
+                .forEach { out += Intent().setClassName(p, it.name) }
+        }
+        return out.distinctBy { it.component }
+    }
+
     /** Intent peluncur; bila aplikasi tak punya ikon peluncur, ambil aktivitas MAIN pertamanya. */
     private fun launch(ctx: Context, vararg pkgs: String): List<Intent> = pkgs.mapNotNull { p ->
         val pm = ctx.packageManager
@@ -150,7 +168,9 @@ object RamCleaner {
             cmp("com.miui.cleanmaster", "com.miui.optimizecenter.MainActivity"),
         ) + launch(ctx, "com.miui.securitycenter", "com.miui.cleanmaster")),
         Target("Pengelola Ponsel", "Phone Manager", launch(ctx, "com.coloros.phonemanager", "com.oplus.phonemanager", "com.oneplus.security")),
-        Target("i Manager", "i Manager", launch(ctx, "com.vivo.imanager", "com.iqoo.secure", "com.vivo.safecenter")),
+        Target("i Manager → Space cleanup", "i Manager → Space cleanup",
+            find(ctx, listOf("phoneclean", "spaceclean", "spacemanager", "space", "clean"), "com.iqoo.secure", "com.vivo.imanager") +
+                launch(ctx, "com.iqoo.secure", "com.vivo.imanager", "com.vivo.safecenter")),
         Target("Pengelola Ponsel", "Phone Manager", launch(ctx, "com.huawei.systemmanager", "com.hihonor.systemmanager")),
         Target("Phone Master", "Phone Master", launch(ctx, "com.transsion.phonemaster")),
         Target("Mobile Manager", "Mobile Manager", launch(ctx, "com.asus.mobilemanager")),
