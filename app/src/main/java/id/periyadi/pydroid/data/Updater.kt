@@ -179,8 +179,11 @@ object Updater {
             if (info == null || si == null) null
             else if (info.packageName != ctx.packageName) false
             else {
-                val apkCerts = (si.signingCertificateHistory.orEmpty() + si.apkContentsSigners.orEmpty()).map { it.toByteArray() }
-                val mine = pm.getPackageInfo(ctx.packageName, flag).signingInfo?.apkContentsSigners.orEmpty().map { it.toByteArray() }
+                val apkCerts = ArrayList<ByteArray>()
+                si.signingCertificateHistory?.forEach { sig: android.content.pm.Signature -> apkCerts.add(sig.toByteArray()) }
+                si.apkContentsSigners?.forEach { sig: android.content.pm.Signature -> apkCerts.add(sig.toByteArray()) }
+                val mine = ArrayList<ByteArray>()
+                pm.getPackageInfo(ctx.packageName, flag).signingInfo?.apkContentsSigners?.forEach { sig: android.content.pm.Signature -> mine.add(sig.toByteArray()) }
                 if (mine.isEmpty()) null else mine.any { m -> apkCerts.any { it.contentEquals(m) } }
             }
         }
