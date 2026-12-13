@@ -340,6 +340,7 @@ object Vault {
         var failed = 0
         var err: String? = null
         val list = entries.value.orEmpty().toMutableList()
+        val emptied = mutableSetOf<File>() // folder yang kehilangan file karena dipindah
         try {
             jobs.forEachIndexed { i, (f, vdir) ->
                 progress.value = Progress(label, i, jobs.size, f.name)
@@ -348,7 +349,8 @@ object Vault {
                     list += e
                     saveIndex(list)
                     entries.value = list.toList()
-                    if (!f.delete()) err = err ?: tr("Tersalin ke PY-Hide, tapi file asli tidak bisa dihapus: ${f.name}", "Copied to PY-Hide, but the original could not be deleted: ${f.name}")
+                    if (f.delete()) f.parentFile?.let { emptied += it }
+                    else err = err ?: tr("Tersalin ke PY-Hide, tapi file asli tidak bisa dihapus: ${f.name}", "Copied to PY-Hide, but the original could not be deleted: ${f.name}")
                     ok++
                 } catch (t: Throwable) {
                     failed++
@@ -362,9 +364,15 @@ object Vault {
             }
         } finally {
             progress.value = null
-            // Hapus folder asal yang kini kosong
-            roots.filter { it.isDirectory }.forEach { r ->
-                r.walkBottomUp().filter { it.isDirectory && (it.listFiles()?.isEmpty() == true) }.forEach { it.delete() }
+            // Hapus hanya folder yang menjadi kosong karena isinya dipindah, naik sampai folder yang dipilih
+            val stops = roots.filter { it.isDirectory }.map { it.canonicalPath }
+            emptied.sortedByDescending { it.canonicalPath.length }.forEach { start ->
+                var d: File? = start
+                while (d != null && stops.any { s -> d!!.canonicalPath == s || d!!.canonicalPath.startsWith(s + File.separator) }) {
+                    if (d.listFiles()?.isEmpty() != true || !d.delete()) break
+                    if (d.canonicalPath in stops) break
+                    d = d.parentFile
+                }
             }
         }
         return Outcome(ok, failed, err)
