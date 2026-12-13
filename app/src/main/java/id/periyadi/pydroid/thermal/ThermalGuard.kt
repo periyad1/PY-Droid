@@ -51,6 +51,7 @@ object ThermalGuard {
         object Hotspot : Act("Matikan hotspot", "Turn off hotspot")
         object Brightness : Act("Turunkan kecerahan", "Lower brightness")
         object BatterySettings : Act("Pengaturan baterai", "Battery settings")
+        object PowerSaver : Act("Hemat daya", "Power saving")
     }
 
     data class Cause(val id: String, val title: String, val detail: String, val score: Int, val actions: List<Act>, val advice: String)

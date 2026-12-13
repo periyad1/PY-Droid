@@ -18,7 +18,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Tune
@@ -85,6 +95,7 @@ private fun perform(ctx: Context, a: ThermalGuard.Act) {
         ThermalGuard.Act.Wifi -> go(Intent(Settings.Panel.ACTION_WIFI)) || go(Intent(Settings.ACTION_WIFI_SETTINGS))
         ThermalGuard.Act.Hotspot -> go(Intent("android.settings.TETHER_SETTINGS")) || go(Intent(Settings.ACTION_WIRELESS_SETTINGS))
         ThermalGuard.Act.BatterySettings -> go(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) || go(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
+        ThermalGuard.Act.PowerSaver -> go(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) || go(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
         ThermalGuard.Act.Brightness -> {
             if (ThermalGuard.lowerBrightness(ctx)) Toast.makeText(ctx, tr("Kecerahan diturunkan", "Brightness lowered"), Toast.LENGTH_SHORT).show()
             else if (!ThermalGuard.canWriteSettings(ctx)) {
@@ -178,6 +189,8 @@ fun ThermalScreen() {
                 ),
             )
         }
+
+        item { QuickActions(ctx) }
 
         ep?.let { e ->
             item {
@@ -285,5 +298,32 @@ fun ThermalScreen() {
                 }
             }
         }
+    }
+}
+
+/** Tindakan cepat: selalu tampil, tanpa menunggu hasil analisis. */
+@Composable
+private fun QuickActions(ctx: Context) {
+    SectionCard(tr("Tindakan cepat", "Quick actions"), Icons.Rounded.Bolt) {
+        val items = listOf(
+            Triple(Icons.Rounded.LightMode, tr("Turunkan kecerahan", "Lower brightness"), ThermalGuard.Act.Brightness),
+            Triple(Icons.Rounded.BatterySaver, tr("Hemat daya", "Power saving"), ThermalGuard.Act.PowerSaver),
+            Triple(Icons.Rounded.BatteryChargingFull, tr("Pengaturan baterai", "Battery settings"), ThermalGuard.Act.BatterySettings),
+            Triple(Icons.Rounded.Apps, tr("Aplikasi aktif", "Active apps"), ThermalGuard.Act.RamScreen),
+        )
+        items.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (icon, label, act) -> QuickBtn(icon, label, Modifier.weight(1f)) { perform(ctx, act) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickBtn(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
+        Icon(icon, null)
+        Spacer(Modifier.width(6.dp))
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
     }
 }
