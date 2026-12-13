@@ -29,6 +29,7 @@ Satu aplikasi ringan (±3 MB) yang menggantikan beberapa aplikasi sekaligus: inf
 
 **Alat**
 - **File Manager** — salin, pindah, ganti nama, hapus, folder cloud (Drive, OneDrive, dll.), **ekstrak arsip** (ZIP bersandi, 7z, RAR, TAR, GZ, BZ2, XZ) dan **kompres ke ZIP**.
+- **PY-Hide** — brankas file terenkripsi (AES-256): file dan namanya tak bisa dibuka aplikasi lain tanpa kata sandi atau sidik jari, dengan kode pemulihan bila lupa. Tanpa server.
 - **Pembersih** — file besar, duplikat, unduhan lama, APK sisa. Selalu dengan konfirmasi.
 - **Manajer aplikasi** dan **audit izin** — siapa memakai izin berisiko.
 - **Jaringan** — speed test, ping & DNS, Wi-Fi analyzer, pemindai perangkat di jaringan lokal.
