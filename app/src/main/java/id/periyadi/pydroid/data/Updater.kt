@@ -60,6 +60,13 @@ object Updater {
             val y = b.getOrElse(i) { 0 }
             if (x != y) return x > y
         }
+        // Angka sama: rilis resmi lebih baru dari versi uji (1.10.0 > 1.10.0-uji1); uji2 > uji1
+        val rs = remote.substringAfter('-', "")
+        val ls = local.substringAfter('-', "")
+        if (ls.startsWith("uji")) {
+            if (rs.isEmpty()) return true
+            if (rs.startsWith("uji")) return (rs.filter { it.isDigit() }.toIntOrNull() ?: 0) > (ls.filter { it.isDigit() }.toIntOrNull() ?: 0)
+        }
         return local.contains("-dev") || local.contains("-local")
     }
 
