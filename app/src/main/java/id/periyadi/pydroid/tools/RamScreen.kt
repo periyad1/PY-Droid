@@ -47,6 +47,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import id.periyadi.pydroid.data.ActiveApp
 import id.periyadi.pydroid.data.ActiveApps
+import id.periyadi.pydroid.data.RamCleaner
 import id.periyadi.pydroid.data.MemBreakdown
 import id.periyadi.pydroid.data.MemInfo
 import id.periyadi.pydroid.ui.components.Dot
@@ -114,14 +115,30 @@ fun RamScreen() {
         item { MemCard(mem) }
         item {
             SectionCard(tr("Bersihkan RAM", "Clear RAM"), Icons.Rounded.Memory) {
-                Text(
-                    tr("Sejak Android 14, hanya aplikasi sistem yang bisa menutup aplikasi lain. Device care Samsung menampilkan RAM per aplikasi (MB) dan tombol \"Bersihkan sekarang\" yang benar-benar bekerja.",
-                        "Since Android 14 only system apps can close other apps. Samsung Device care shows RAM per app (MB) and a \"Clean now\" button that actually works."),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Button(onClick = {
-                    if (!ActiveApps.openDeviceCareMemory(ctx)) Toast.makeText(ctx, tr("Device care tidak ditemukan", "Device care not found"), Toast.LENGTH_SHORT).show()
-                }) { Text(tr("Buka Device care → Memori", "Open Device care → Memory")) }
+                val cleaner = remember { RamCleaner.detect(ctx) }
+                if (cleaner != null && !cleaner.devOnly) {
+                    Text(
+                        tr("Sejak Android 14, hanya aplikasi sistem yang bisa menutup aplikasi lain. Pembersih bawaan HP Anda (${cleaner.name}) bisa benar-benar menutup aplikasi latar dan menampilkan RAM per aplikasi.",
+                            "Since Android 14 only system apps can close other apps. Your phone's built-in cleaner (${cleaner.name}) can really close background apps and shows RAM per app."),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Button(onClick = {
+                        if (!RamCleaner.open(ctx, cleaner)) Toast.makeText(ctx, tr("${cleaner.name} tidak bisa dibuka", "Couldn't open ${cleaner.name}"), Toast.LENGTH_SHORT).show()
+                    }) { Text(tr("Buka ${cleaner.name}", "Open ${cleaner.name}")) }
+                } else {
+                    Text(
+                        tr("HP ini tidak punya pembersih RAM bawaan (umum di Pixel, Motorola, Nokia). Android mengatur RAM sendiri, jadi menutup aplikasi jarang membuat HP lebih cepat. Untuk aplikasi yang boros: geser dari layar Terbaru, atau ketuk \"Paksa berhenti\" pada daftar aplikasi aktif di bawah.",
+                            "This phone has no built-in RAM cleaner (common on Pixel, Motorola, Nokia). Android manages RAM itself, so closing apps rarely makes the phone faster. For heavy apps: swipe them away in Recents, or tap \"Force stop\" in the active apps list below."),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (cleaner != null) {
+                        OutlinedButton(onClick = {
+                            if (!RamCleaner.open(ctx, cleaner)) Toast.makeText(ctx, tr("Aktifkan Opsi pengembang dulu", "Enable Developer options first"), Toast.LENGTH_LONG).show()
+                        }) { Text(tr("Lihat Layanan aktif", "View running services")) }
+                        Hint(tr("Ada di Opsi pengembang. Belum aktif? Setelan → Tentang ponsel → ketuk \"Nomor build\" 7 kali.",
+                            "Part of Developer options. Not enabled? Settings → About phone → tap \"Build number\" 7 times."))
+                    }
+                }
             }
         }
         if (!usage) item {
@@ -153,8 +170,8 @@ fun RamScreen() {
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         FilterChip(showSystem, { showSystem = !showSystem }, label = { Text(tr("Tampilkan sistem", "Show system")) })
-                        Hint(tr("Angka MB per aplikasi hanya tersedia untuk aplikasi sistem (lihat Device care). Di sini ditampilkan siapa yang aktif & berapa lama.",
-                            "Per-app MB is only available to system apps (see Device care). Here you see who is active & for how long."))
+                        Hint(tr("Angka MB per aplikasi hanya tersedia untuk aplikasi sistem (lihat pembersih bawaan HP). Di sini ditampilkan siapa yang aktif & berapa lama.",
+                            "Per-app MB is only available to system apps (see the phone's built-in cleaner). Here you see who is active & for how long."))
                     }
                 }
             }
@@ -167,8 +184,8 @@ fun RamScreen() {
 private fun MemCard(m: MemBreakdown?) {
     SectionCard(tr("Rincian RAM", "RAM breakdown"), Icons.Rounded.Memory) {
         if (m == null) {
-            Hint(tr("One UI tidak mengizinkan rincian memori dibaca aplikasi. Lihat Device care untuk detailnya.",
-                "One UI doesn't allow apps to read the memory breakdown. See Device care for details."))
+            Hint(tr("Sistem HP ini tidak mengizinkan rincian memori dibaca aplikasi.",
+                "This phone's system doesn't let apps read the memory breakdown."))
             return@SectionCard
         }
         val parts = listOf(

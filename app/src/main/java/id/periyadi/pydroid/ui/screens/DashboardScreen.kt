@@ -262,8 +262,11 @@ fun RamCleanButton() {
         androidx.compose.material3.FilledTonalButton(onClick = { id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.RAM }) {
             Text(tr("Rincian & aplikasi aktif", "Breakdown & active apps"))
         }
-        androidx.compose.material3.OutlinedButton(onClick = { id.periyadi.pydroid.data.ActiveApps.openDeviceCareMemory(ctx) }) {
-            Text(tr("Bersihkan (Device care)", "Clean (Device care)"))
+        val cleaner = androidx.compose.runtime.remember { id.periyadi.pydroid.data.RamCleaner.detect(ctx) }
+        if (cleaner != null && !cleaner.devOnly) {
+            androidx.compose.material3.OutlinedButton(onClick = { id.periyadi.pydroid.data.RamCleaner.open(ctx, cleaner) }) {
+                Text(tr("Bersihkan", "Clean") + " (" + cleaner.name + ")", maxLines = 1)
+            }
         }
     }
 }

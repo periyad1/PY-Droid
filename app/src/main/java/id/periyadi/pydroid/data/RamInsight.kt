@@ -110,22 +110,60 @@ object ActiveApps {
         }.sortedWith(compareByDescending<ActiveApp> { it.serviceSince != null }.thenByDescending { it.backgroundMs }.thenByDescending { it.lastUsed ?: 0L })
     }
 
-    /** Device care Samsung → Memori (fitur resmi yang benar-benar membersihkan RAM). */
-    fun openDeviceCareMemory(ctx: Context): Boolean {
-        val tries = listOf(
+    /** Pembersih RAM bawaan pabrikan (lihat [RamCleaner]). */
+    fun openDeviceCareMemory(ctx: Context): Boolean = RamCleaner.open(ctx)
+}
+
+/**
+ * Pembersih RAM resmi tiap merek. Sejak Android 14 hanya aplikasi sistem yang boleh
+ * menutup aplikasi lain, jadi PY-Droid membuka pembersih bawaan pabrikan bila ada.
+ * HP tanpa pembersih (Pixel, Motorola, Nokia, Android One) memakai cadangan:
+ * Opsi pengembang → Layanan aktif, lalu daftar "Paksa berhenti" di layar RAM.
+ */
+object RamCleaner {
+    class Target(val nameId: String, val nameEn: String, val intents: List<Intent>) {
+        val name get() = tr(nameId, nameEn)
+        /** Bukan pembersih pabrikan, hanya daftar layanan di Opsi pengembang. */
+        val devOnly get() = nameEn == "Running services"
+    }
+
+    private fun cmp(pkg: String, cls: String) = Intent().setClassName(pkg, cls)
+    private fun launch(ctx: Context, vararg pkgs: String) = pkgs.mapNotNull { ctx.packageManager.getLaunchIntentForPackage(it) }
+
+    private fun candidates(ctx: Context): List<Target> = listOf(
+        Target("Device care", "Device care", listOf(
             Intent("com.samsung.android.sm.ACTION_RAM"),
-            Intent().setClassName("com.samsung.android.lool", "com.samsung.android.sm.ui.ram.RamActivity"),
-            Intent().setClassName("com.samsung.android.lool", "com.samsung.android.sm.ram.ui.RamActivity"),
-            ctx.packageManager.getLaunchIntentForPackage("com.samsung.android.lool"),
+            cmp("com.samsung.android.lool", "com.samsung.android.sm.ui.ram.RamActivity"),
+            cmp("com.samsung.android.lool", "com.samsung.android.sm.ram.ui.RamActivity"),
             Intent("com.samsung.android.sm.ACTION_DASHBOARD"),
-            Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS),
-        )
-        for (i in tries) {
-            if (i == null) continue
-            try {
-                ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true
-            } catch (_: Throwable) {
-            }
+        ) + launch(ctx, "com.samsung.android.lool", "com.samsung.android.sm")),
+        Target("Keamanan → Pembersih", "Security → Cleaner", listOf(
+            cmp("com.miui.securitycenter", "com.miui.optimizecenter.MainActivity"),
+            cmp("com.miui.cleanmaster", "com.miui.optimizecenter.MainActivity"),
+        ) + launch(ctx, "com.miui.securitycenter", "com.miui.cleanmaster")),
+        Target("Pengelola Ponsel", "Phone Manager", launch(ctx, "com.coloros.phonemanager", "com.oplus.phonemanager", "com.oneplus.security")),
+        Target("i Manager", "i Manager", launch(ctx, "com.iqoo.secure", "com.vivo.abe")),
+        Target("Pengelola Ponsel", "Phone Manager", launch(ctx, "com.huawei.systemmanager", "com.hihonor.systemmanager")),
+        Target("Phone Master", "Phone Master", launch(ctx, "com.transsion.phonemaster")),
+        Target("Mobile Manager", "Mobile Manager", launch(ctx, "com.asus.mobilemanager")),
+        Target("Layanan aktif", "Running services", listOf(
+            cmp("com.android.settings", "com.android.settings.Settings\$DevRunningServicesActivity"),
+            cmp("com.android.settings", "com.android.settings.Settings\$RunningServicesActivity"),
+        )),
+    )
+
+    private fun resolves(ctx: Context, i: Intent) = try {
+        i.resolveActivity(ctx.packageManager) != null
+    } catch (_: Throwable) { false }
+
+    /** Pembersih pertama yang benar-benar ada di HP ini, atau null. */
+    fun detect(ctx: Context): Target? = candidates(ctx)
+        .map { t -> Target(t.nameId, t.nameEn, t.intents.filter { resolves(ctx, it) }) }
+        .firstOrNull { it.intents.isNotEmpty() }
+
+    fun open(ctx: Context, t: Target? = detect(ctx)): Boolean {
+        for (i in t?.intents.orEmpty()) {
+            try { ctx.startActivity(Intent(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true } catch (_: Throwable) {}
         }
         return false
     }
