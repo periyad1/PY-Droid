@@ -20,21 +20,16 @@ android {
         versionName = pyVersionName
     }
 
+    // Rilis ditandatangani di GitHub Actions: kunci terenkripsi (keystore/signing.enc) + rotasi v3.
+    // Build lokal tanpa PY_KEYSTORE_FILE memakai kunci debug.
+    val releaseKs = System.getenv("PY_KEYSTORE_FILE")?.takeIf { file(it).exists() }
     signingConfigs {
         create("release") {
-            val ks = System.getenv("PY_KEYSTORE_FILE")
-            if (ks != null && file(ks).exists()) {
-                // Kunci rilis pribadi dari GitHub Secrets (opsional)
-                storeFile = file(ks)
+            if (releaseKs != null) {
+                storeFile = file(releaseKs)
                 storePassword = System.getenv("PY_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("PY_KEY_ALIAS")
                 keyPassword = System.getenv("PY_KEY_PASSWORD")
-            } else {
-                // Kunci proyek bawaan: tanda tangan tetap sama di setiap build, jadi update APK bisa dipasang di atas versi lama
-                storeFile = rootProject.file("keystore/pydroid-dev.jks")
-                storePassword = "pydroid"
-                keyAlias = "pydroid"
-                keyPassword = "pydroid"
             }
         }
     }
@@ -44,7 +39,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName(if (releaseKs != null) "release" else "debug")
         }
         debug {
             applicationIdSuffix = ".debug"

@@ -54,24 +54,45 @@ jobs:
           echo "PY_VERSION_NAME=$V" >> "$GITHUB_ENV"
           echo "PY_VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
 
-      - name: Kunci rilis pribadi (opsional, dari Secrets)
+      - name: Buka kunci penandatangan (terenkripsi)
         env:
-          KS: ${{ secrets.KEYSTORE_B64 }}
+          PY_SIGN_PASS: ${{ secrets.PY_SIGN_PASS }}
         run: |
-          if [ -n "$KS" ]; then
-            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "PY_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          if [ -z "$PY_SIGN_PASS" ]; then
+            echo "::error title=signing::Secret PY_SIGN_PASS belum ada. Tambahkan di Settings → Secrets and variables → Actions."
+            exit 1
           fi
+          K="$RUNNER_TEMP/keys"; mkdir -p "$K"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in keystore/signing.enc -pass env:PY_SIGN_PASS | tar -x -C "$K"
+          echo "PY_KEYS=$K" >> "$GITHUB_ENV"
+          echo "PY_KEYSTORE_FILE=$K/old.jks" >> "$GITHUB_ENV"
 
       - name: Rakit APK
         env:
-          PY_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          PY_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          PY_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          PY_KEYSTORE_PASSWORD: pydroid
+          PY_KEY_ALIAS: pydroid
+          PY_KEY_PASSWORD: pydroid
         run: |
           set -o pipefail
           gradle :app:assembleRelease --stacktrace 2>&1 | tee build.log
           cp app/build/outputs/apk/release/app-release.apk "PY-Droid-${PY_VERSION_NAME}.apk"
+
+      - name: Tanda tangan dengan rotasi kunci (APK Signature Scheme v3)
+        env:
+          PY_SIGN_PASS: ${{ secrets.PY_SIGN_PASS }}
+        run: |
+          set -eo pipefail
+          AS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          K="$PY_KEYS"; APK="PY-Droid-${PY_VERSION_NAME}.apk"
+          OLD=(--ks "$K/old.jks" --ks-key-alias pydroid --ks-pass pass:pydroid --key-pass pass:pydroid)
+          NEW=(--ks "$K/new.jks" --ks-key-alias pydroid2 --ks-pass env:PY_SIGN_PASS --key-pass env:PY_SIGN_PASS)
+          # Surat pengalihan: kunci lama mengesahkan kunci baru; kunci lama tanpa hak rollback
+          "$AS" rotate --out "$K/lineage.bin" --old-signer "${OLD[@]}" --new-signer "${NEW[@]}"
+          # Kunci baru berlaku untuk semua Android 9+ (minSdk aplikasi 29)
+          "$AS" sign "${OLD[@]}" --next-signer "${NEW[@]}" --lineage "$K/lineage.bin" --rotation-min-sdk-version 28 "$APK"
+          "$AS" verify -v --print-certs "$APK" | grep -E "Verified using|certificate SHA-256" | sed 's/^/::notice title=verify::/'
+          "$AS" lineage --in "$APK" --print-certs | grep -E "SHA-256|Signer|rollback" | sed 's/^/::notice title=lineage::/'
+          rm -rf "$K"
 
       - name: Laporkan error compile
         if: failure()
