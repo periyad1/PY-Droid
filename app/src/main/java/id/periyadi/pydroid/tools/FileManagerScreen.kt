@@ -36,6 +36,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.ViewHeadline
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Slider
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import id.periyadi.pydroid.data.FmView
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -129,6 +147,7 @@ fun FileManagerScreen() {
     var refresh by remember { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf(FmDialog.NONE) }
     val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
 
     // --- Cloud ---
     var cloudTree by rememberSaveable { mutableStateOf<String?>(null) }
@@ -267,7 +286,7 @@ fun FileManagerScreen() {
     fun go(path: String) {
         cloudTree = null
         dirPath = path; selected = emptySet()
-        scope.launch { listState.scrollToItem(0) }
+        scope.launch { listState.scrollToItem(0); runCatching { gridState.scrollToItem(0) } }
     }
 
     // --- Arsip ---
@@ -346,6 +365,7 @@ fun FileManagerScreen() {
                 Icon(Icons.Rounded.Lock, tr("Buka PY-Hide", "Open PY-Hide"), tint = MaterialTheme.colorScheme.primary)
             }
             IconButton(onClick = { dialog = FmDialog.MKDIR }) { Icon(Icons.Rounded.CreateNewFolder, tr("Folder baru", "New folder")) }
+            if (!inCloud) ViewMenu()
             IconButton(onClick = { dialog = FmDialog.SETTINGS }) { Icon(Icons.Rounded.Tune, tr("Pengaturan File Manager", "File Manager settings")) }
         }
 
@@ -357,7 +377,45 @@ fun FileManagerScreen() {
             }
         }
 
-        LazyColumn(
+        val gridMode = !inCloud && (p.fmView == FmView.GRID || p.fmView == FmView.GALLERY)
+        if (gridMode) {
+            val gallery = p.fmView == FmView.GALLERY
+            val tile = p.fmThumbSize.dp
+            val cell = if (gallery) (tile * 1.6f).coerceIn(72.dp, 260.dp) else (tile + 28.dp).coerceAtLeast(72.dp)
+            val list = files
+            LazyVerticalGrid(
+                GridCells.Adaptive(cell),
+                Modifier.weight(1f),
+                state = gridState,
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 12.dp),
+            ) {
+                if (list == null) item(span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
+                else if (list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Hint(tr("Folder kosong", "Empty folder") + if (!p.fmShowHidden) tr(" (file tersembunyi tidak ditampilkan)", " (hidden files are not shown)") else "")
+                } else {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.padding(horizontal = 4.dp)) { Hint(tr("${list.size} item · tekan lama untuk memilih", "${list.size} items · long-press to select")) }
+                    }
+                    items(list.size, key = { i -> "$i|${list[i].name}" }) { i ->
+                        val f = list[i]
+                        val isSel = f.absolutePath in selected
+                        FmTile(
+                            f = f, selected = isSel, selecting = selected.isNotEmpty(), thumbs = p.fmThumbs,
+                            size = if (gallery) cell else tile, gallery = gallery,
+                            onClick = {
+                                when {
+                                    selected.isNotEmpty() -> selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath
+                                    f.isDirectory -> go(f.absolutePath)
+                                    Archive.isArchive(f.name) -> { arcFile = f; dialog = FmDialog.ARCHIVE }
+                                    else -> FileOpener.open(ctx, f.absolutePath)
+                                }
+                            },
+                            onLongClick = { selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath },
+                        )
+                    }
+                }
+            }
+        } else LazyColumn(
             Modifier.weight(1f),
             state = listState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
@@ -398,6 +456,7 @@ fun FileManagerScreen() {
                         val isSel = f.absolutePath in selected
                         FmRow(
                             f = f, selected = isSel, selecting = selected.isNotEmpty(), thumbs = p.fmThumbs,
+                            thumbSize = p.fmThumbSize.coerceIn(32, 96).dp, compact = p.fmView == FmView.COMPACT,
                             onClick = {
                                 when {
                                     selected.isNotEmpty() -> selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath
@@ -743,7 +802,12 @@ private fun CloudSheet(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FmRow(f: File, selected: Boolean, selecting: Boolean, thumbs: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun FmRow(
+    f: File, selected: Boolean, selecting: Boolean, thumbs: Boolean,
+    thumbSize: Dp = 42.dp, compact: Boolean = false,
+    onClick: () -> Unit, onLongClick: () -> Unit,
+) {
+    val box = if (compact) 26.dp else thumbSize
     val cat = remember(f.path) { FileCategory.of(f.name) }
     val isDir = remember(f.path) { f.isDirectory }
     val info by produceState("", f.path) {
@@ -758,27 +822,143 @@ private fun FmRow(f: File, selected: Boolean, selecting: Boolean, thumbs: Boolea
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+            .padding(vertical = if (compact) 2.dp else 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selecting) Checkbox(selected, { onClick() })
         if (isDir) {
             Box(
-                Modifier.size(42.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                Modifier.size(box).clip(RoundedCornerShape(if (compact) 6.dp else 8.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary) }
-        } else if (thumbs) {
-            FileThumb(f.absolutePath, cat)
+            ) { Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((box * 0.55f).coerceIn(16.dp, 48.dp))) }
+        } else if (thumbs && !compact) {
+            FileThumb(f.absolutePath, cat, size = box)
         } else {
-            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) { Icon(catIcon(cat), null, tint = catColors.getValue(cat)) }
+            Box(Modifier.size(box), contentAlignment = Alignment.Center) {
+                Icon(catIcon(cat), null, tint = catColors.getValue(cat), modifier = Modifier.size((box * 0.6f).coerceIn(16.dp, 48.dp)))
+            }
         }
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                f.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (f.name.startsWith(".")) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
+        val nameColor = if (f.name.startsWith(".")) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+        if (compact) {
+            Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = nameColor, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Text(info.substringBefore(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        } else Column(Modifier.weight(1f)) {
+            Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = nameColor)
             Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+/** Ubin untuk mode Grid (ikon + nama) dan Galeri (kotak besar). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FmTile(
+    f: File, selected: Boolean, selecting: Boolean, thumbs: Boolean, size: Dp, gallery: Boolean,
+    onClick: () -> Unit, onLongClick: () -> Unit,
+) {
+    val cat = remember(f.path) { FileCategory.of(f.name) }
+    val isDir = remember(f.path) { f.isDirectory }
+    Column(
+        Modifier
+            .padding(3.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(if (gallery) 2.dp else 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box {
+            val boxMod = if (gallery) Modifier.fillMaxWidth().aspectRatio(1f) else Modifier.size(size)
+            when {
+                isDir -> Box(
+                    boxMod.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((size * 0.45f).coerceIn(20.dp, 72.dp))) }
+                thumbs -> FileThumb(f.absolutePath, cat, size = size, modifier = boxMod, radius = 10.dp)
+                else -> Box(
+                    boxMod.clip(RoundedCornerShape(10.dp)).background(catColors.getValue(cat).copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(catIcon(cat), null, tint = catColors.getValue(cat), modifier = Modifier.size((size * 0.45f).coerceIn(20.dp, 72.dp))) }
+            }
+            if (selecting) Icon(
+                if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f), RoundedCornerShape(50)),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            f.name, maxLines = if (gallery) 1 else 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (f.name.startsWith(".")) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+private fun viewIcon(v: FmView) = when (v) {
+    FmView.LIST -> Icons.AutoMirrored.Rounded.ViewList
+    FmView.COMPACT -> Icons.Rounded.ViewHeadline
+    FmView.GRID -> Icons.Rounded.GridView
+    FmView.GALLERY -> Icons.Rounded.PhotoLibrary
+}
+
+private fun viewLabel(v: FmView) = when (v) {
+    FmView.LIST -> tr("Daftar", "List")
+    FmView.COMPACT -> tr("Ringkas", "Compact")
+    FmView.GRID -> tr("Grid / ikon", "Grid / icons")
+    FmView.GALLERY -> tr("Galeri", "Gallery")
+}
+
+/** Penggeser ukuran thumbnail; disimpan saat jari dilepas agar tidak menulis pengaturan terus-menerus. */
+@Composable
+private fun ThumbSizeSlider() {
+    val ctx = LocalContext.current
+    val p by AppSettings.prefs.collectAsStateWithLifecycle()
+    var v by remember(p.fmThumbSize) { mutableStateOf(p.fmThumbSize.toFloat()) }
+    val enabled = p.fmView != FmView.COMPACT
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Ukuran thumbnail", "Thumbnail size"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            Text(if (enabled) "${v.toInt()} dp" else tr("tetap di mode Ringkas", "fixed in Compact"), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Slider(
+            v, { v = it }, enabled = enabled, valueRange = 32f..160f,
+            onValueChangeFinished = { val n = v.toInt(); AppSettings.update(ctx) { it.copy(fmThumbSize = n) } },
+        )
+        Hint(
+            when (p.fmView) {
+                FmView.LIST -> tr("Daftar: ukuran ikon/foto di kiri (maks. 96 dp)", "List: size of the icon/photo on the left (max 96 dp)")
+                FmView.GRID -> tr("Grid: ukuran ikon tiap ubin — makin besar, makin sedikit kolom", "Grid: icon size per tile — bigger means fewer columns")
+                FmView.GALLERY -> tr("Galeri: ukuran kotak foto — makin besar, makin sedikit kolom", "Gallery: photo tile size — bigger means fewer columns")
+                FmView.COMPACT -> tr("Ringkas: ikon kecil satu baris, cocok untuk folder berisi banyak file", "Compact: small one-line icons, good for folders with many files")
+            },
+        )
+    }
+}
+
+/** Tombol di bilah atas: pilih mode tampilan + ukuran thumbnail. */
+@Composable
+private fun ViewMenu() {
+    val ctx = LocalContext.current
+    val p by AppSettings.prefs.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(viewIcon(p.fmView), tr("Tampilan", "View")) }
+        DropdownMenu(open, { open = false }) {
+            FmView.entries.forEach { v ->
+                DropdownMenuItem(
+                    text = { Text(viewLabel(v), fontWeight = if (v == p.fmView) FontWeight.SemiBold else FontWeight.Normal) },
+                    leadingIcon = { Icon(viewIcon(v), null, tint = if (v == p.fmView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
+                    trailingIcon = { if (v == p.fmView) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                    onClick = { AppSettings.update(ctx) { it.copy(fmView = v) } },
+                )
+            }
+            HorizontalDivider()
+            Box(Modifier.width(260.dp).padding(horizontal = 16.dp, vertical = 8.dp)) { ThumbSizeSlider() }
         }
     }
 }
@@ -864,6 +1044,15 @@ private fun FmSettings() {
         SwitchRow(tr("Pratinjau foto & video", "Photo & video previews"), tr("Matikan untuk menghemat baterai di folder besar", "Turn off to save battery in big folders"), p.fmThumbs) { v ->
             AppSettings.update(ctx) { it.copy(fmThumbs = v) }
         }
+        HorizontalDivider()
+        Text(tr("Tampilan", "View"), style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FmView.entries.forEach { v ->
+                FilterChip(p.fmView == v, { AppSettings.update(ctx) { it.copy(fmView = v) } }, label = { Text(viewLabel(v)) },
+                    leadingIcon = { Icon(viewIcon(v), null, Modifier.size(18.dp)) })
+            }
+        }
+        ThumbSizeSlider()
         HorizontalDivider()
         Text(tr("Urutkan menurut", "Sort by"), style = MaterialTheme.typography.labelLarge)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -99,46 +99,52 @@ object FileOpener {
 
     private fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
-    private val thumbs = LruCache<String, Bitmap>(120)
+    /** Cache dibatasi ukuran memori (±24 MB), bukan jumlah, karena thumbnail galeri lebih besar. */
+    private val thumbs = object : LruCache<String, Bitmap>(24 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = (value.byteCount / 1024).coerceAtLeast(1)
+    }
     private val gate = Semaphore(2)
 
     /**
      * Pratinjau kecil untuk gambar & video (null untuk jenis lain).
      * Maks. 2 dekode bersamaan dan selalu diperkecil, agar foto/video besar tidak menghabiskan memori.
      */
-    suspend fun thumbnail(path: String, category: FileCategory): Bitmap? {
-        thumbs.get(path)?.let { return it }
+    suspend fun thumbnail(path: String, category: FileCategory, px: Int = 144): Bitmap? {
+        // Dua tingkat resolusi saja agar cache efektif: kecil (144) dan besar (≤ 480)
+        val target = if (px <= 160) 144 else px.coerceAtMost(480)
+        val key = "$path@$target"
+        thumbs.get(key)?.let { return it }
         if (category != FileCategory.IMAGES && category != FileCategory.VIDEO) return null
         val bmp = gate.withPermit {
             try {
-                if (category == FileCategory.IMAGES) decodeImage(path) else videoFrame(path)
+                if (category == FileCategory.IMAGES) decodeImage(path, target) else videoFrame(path, target)
             } catch (_: Throwable) {
                 null
             }
         }
-        if (bmp != null) thumbs.put(path, bmp)
+        if (bmp != null) thumbs.put(key, bmp)
         return bmp
     }
 
-    private fun decodeImage(path: String): Bitmap? {
+    private fun decodeImage(path: String, target: Int): Bitmap? {
         val f = File(path)
         if (f.length() > 80L * 1000 * 1000) return null // file mentah sangat besar: lewati
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, o)
         if (o.outWidth <= 0 || o.outHeight <= 0) return null
         var sample = 1
-        while (minOf(o.outWidth, o.outHeight) / (sample * 2) >= 144) sample *= 2
+        while (minOf(o.outWidth, o.outHeight) / (sample * 2) >= target) sample *= 2
         return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.RGB_565
         })
     }
 
-    private fun videoFrame(path: String): Bitmap? {
+    private fun videoFrame(path: String, target: Int): Bitmap? {
         val r = MediaMetadataRetriever()
         return try {
             r.setDataSource(path)
-            r.getScaledFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 144, 144)
+            r.getScaledFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, target, target)
         } finally {
             runCatching { r.release() }
         }

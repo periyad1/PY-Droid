@@ -15,6 +15,9 @@ enum class LangMode { SYSTEM, ID, EN }
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 enum class FmSort { NAME, SIZE, DATE, TYPE }
 
+/** Mode tampilan File Manager. */
+enum class FmView { LIST, COMPACT, GRID, GALLERY }
+
 /** Warna aksen. DYNAMIC = Material You (warna dari wallpaper One UI). */
 enum class AccentColor(val argb: Long, val idL: String, val enL: String) {
     TEAL(0xFF2EC4B6, "Toska", "Teal"),
@@ -43,6 +46,9 @@ data class Prefs(
     val fmAscending: Boolean = true,
     val fmFoldersFirst: Boolean = true,
     val fmThumbs: Boolean = true,
+    val fmView: FmView = FmView.LIST,
+    /** Ukuran thumbnail (dp) — arti tergantung mode: ikon daftar, ubin grid, atau kotak galeri. */
+    val fmThumbSize: Int = 48,
     // --- Pemantau baterai ---
     val batteryGuard: Boolean = false,
     val chargeLimit: Int = 80,
@@ -79,6 +85,8 @@ object AppSettings {
             fmAscending = sp.getBoolean("fmAscending", true),
             fmFoldersFirst = sp.getBoolean("fmFoldersFirst", true),
             fmThumbs = sp.getBoolean("fmThumbs", true),
+            fmView = enumOr(sp.getString("fmView", null), FmView.LIST),
+            fmThumbSize = sp.getInt("fmThumbSize", 48),
             batteryGuard = sp.getBoolean("batteryGuard", false),
             chargeLimit = sp.getInt("chargeLimit", 80),
             tempLimit = sp.getInt("tempLimit", 42),
@@ -113,6 +121,8 @@ object AppSettings {
                 .putBoolean("fmAscending", p.fmAscending)
                 .putBoolean("fmFoldersFirst", p.fmFoldersFirst)
                 .putBoolean("fmThumbs", p.fmThumbs)
+                .putString("fmView", p.fmView.name)
+                .putInt("fmThumbSize", p.fmThumbSize)
                 .putBoolean("batteryGuard", p.batteryGuard)
                 .putInt("chargeLimit", p.chargeLimit)
                 .putInt("tempLimit", p.tempLimit)

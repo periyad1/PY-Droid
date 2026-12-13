@@ -398,25 +398,31 @@ private fun FileRow(e: FEntry, checked: Boolean, onToggle: (Boolean) -> Unit) {
 }
 
 @Composable
-internal fun FileThumb(path: String, cat: FileCategory) {
-    val bmp by produceState<ImageBitmap?>(null, path) {
+internal fun FileThumb(
+    path: String,
+    cat: FileCategory,
+    size: androidx.compose.ui.unit.Dp = 42.dp,
+    modifier: Modifier = Modifier.size(size),
+    radius: androidx.compose.ui.unit.Dp = 8.dp,
+) {
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
+    val bmp by produceState<ImageBitmap?>(null, path, px > 160) {
         if (cat == FileCategory.IMAGES || cat == FileCategory.VIDEO) {
-            value = withContext(Dispatchers.IO) { FileOpener.thumbnail(path, cat)?.asImageBitmap() }
+            value = withContext(Dispatchers.IO) { FileOpener.thumbnail(path, cat, px)?.asImageBitmap() }
         }
     }
     Box(
-        Modifier
-            .size(42.dp)
-            .clip(RoundedCornerShape(8.dp))
+        modifier
+            .clip(RoundedCornerShape(radius))
             .background(catColors.getValue(cat).copy(alpha = 0.18f)),
         contentAlignment = Alignment.Center,
     ) {
         val b = bmp
         if (b != null) {
             Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            if (cat == FileCategory.VIDEO) Icon(Icons.Rounded.PlayCircle, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            if (cat == FileCategory.VIDEO) Icon(Icons.Rounded.PlayCircle, null, tint = Color.White, modifier = Modifier.size((size * 0.4f).coerceIn(16.dp, 48.dp)))
         } else {
-            Icon(catIcon(cat), null, tint = catColors.getValue(cat), modifier = Modifier.size(22.dp))
+            Icon(catIcon(cat), null, tint = catColors.getValue(cat), modifier = Modifier.size((size * 0.5f).coerceIn(18.dp, 64.dp)))
         }
     }
 }
