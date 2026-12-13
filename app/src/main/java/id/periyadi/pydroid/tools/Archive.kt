@@ -1,5 +1,6 @@
 package id.periyadi.pydroid.tools
 
+import id.periyadi.pydroid.util.bytes
 import id.periyadi.pydroid.util.tr
 import net.lingala.zip4j.ZipFile
 import net.lingala.zip4j.exception.ZipException
@@ -76,7 +77,31 @@ object Archive {
         c.step(name)
     }
 
-    private fun copy(ins: InputStream, f: File) = f.outputStream().use { ins.copyTo(it, 64 * 1024) }
+    /** Sisa ruang minimum yang dijaga agar HP tidak penuh (arsip "bom" / arsip sangat besar). */
+    private const val RESERVE = 200L * 1024 * 1024
+
+    private class NoSpace(val need: Long, val free: Long) : Exception()
+
+    private fun ensureSpace(dest: File, need: Long) {
+        val free = dest.usableSpace
+        if (need + RESERVE > free) throw NoSpace(need, free)
+    }
+
+    /** Salin sambil berhenti bila ruang hampir habis (untuk format yang ukurannya tak diketahui di awal). */
+    private fun copy(ins: InputStream, f: File) = f.outputStream().use { out ->
+        val buf = ByteArray(64 * 1024)
+        var sinceCheck = 0L
+        while (true) {
+            val n = ins.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            sinceCheck += n
+            if (sinceCheck > 16L * 1024 * 1024) {
+                sinceCheck = 0
+                if (f.usableSpace < RESERVE) throw NoSpace(0, f.usableSpace)
+            }
+        }
+    }
 
     /**
      * Ekstrak [src] ke [dest] (dibuat bila belum ada).
@@ -100,6 +125,11 @@ object Archive {
                 Kind.XZ -> single(XZCompressorInputStream(src.inputStream().buffered()), src, dest, label)
             }
             Result.Ok(dest, c)
+        } catch (e: NoSpace) {
+            Result.Failed(
+                if (e.need > 0) tr("Ruang penyimpanan tidak cukup: butuh ${e.need.bytes()}, tersedia ${e.free.bytes()}.", "Not enough storage: needs ${e.need.bytes()}, ${e.free.bytes()} available.")
+                else tr("Dihentikan: ruang penyimpanan hampir habis.", "Stopped: storage is almost full."),
+            )
         } catch (e: NeedPw) {
             Result.NeedPassword
         } catch (e: BadPw) {
@@ -124,6 +154,7 @@ object Archive {
         val z = ZipFile(src, pw?.toCharArray())
         if (z.isEncrypted && pw.isNullOrEmpty()) throw NeedPw()
         val headers = z.fileHeaders
+        ensureSpace(dest, headers.sumOf { it.uncompressedSize.coerceAtLeast(0) })
         val c = Ctx(dest, label, headers.count { !it.isDirectory })
         for (h in headers) {
             try {
@@ -141,6 +172,7 @@ object Archive {
         val b = SevenZFile.builder().setFile(src)
         if (!pw.isNullOrEmpty()) b.setPassword(pw.toCharArray())
         b.get().use { sz ->
+            ensureSpace(dest, sz.entries.sumOf { if (it.hasStream()) it.size.coerceAtLeast(0) else 0L })
             val total = sz.entries.count { !it.isDirectory }
             val c = Ctx(dest, label, total)
             var e = sz.nextEntry
@@ -153,6 +185,7 @@ object Archive {
                                 val n = sz.read(buf)
                                 if (n < 0) break
                                 out.write(buf, 0, n)
+                                if (f.length() % (16L * 1024 * 1024) < n && f.usableSpace < RESERVE) throw NoSpace(0, f.usableSpace)
                             }
                         }
                     } catch (x: PasswordRequiredException) {
@@ -173,6 +206,7 @@ object Archive {
         arc.use { a ->
             val headers = a.fileHeaders
             if (pw.isNullOrEmpty() && (a.isEncrypted || headers.any { it.isEncrypted })) throw NeedPw()
+            ensureSpace(dest, headers.sumOf { it.fullUnpackSize.coerceAtLeast(0) })
             val c = Ctx(dest, label, headers.count { !it.isDirectory })
             for (h in headers) {
                 write(c, h.fileName, h.isDirectory) { f ->

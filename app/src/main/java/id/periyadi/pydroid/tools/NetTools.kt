@@ -279,7 +279,12 @@ object PingTool {
     }
 
     /** Ping ICMP lewat /system/bin/ping. Mengembalikan false jika tidak tersedia. */
+    /** Host aman untuk argumen ping: hanya huruf/angka/.-:% dan tidak diawali "-" (bukan opsi perintah). */
+    private fun validHost(h: String) = h.isNotEmpty() && h.length <= 253 && !h.startsWith("-") &&
+        h.all { it.isLetterOrDigit() || it in ".-:%_" }
+
     private suspend fun icmp(host: String, count: Int): Boolean {
+        if (!validHost(host)) return false
         val p = try {
             ProcessBuilder("/system/bin/ping", "-c", "$count", "-i", "0.5", "-W", "2", host).redirectErrorStream(true).start()
         } catch (_: Throwable) {

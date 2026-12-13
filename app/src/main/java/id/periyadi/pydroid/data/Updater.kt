@@ -39,6 +39,7 @@ data class UpdateState(
  */
 object Updater {
     private const val API = "https://api.github.com/repos/periyad1/PY-Droid/releases/latest"
+    private const val RELEASE_PREFIX = "https://github.com/periyad1/py-droid/releases/download/"
     val state = MutableStateFlow(UpdateState())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -85,8 +86,12 @@ object Updater {
                 var size = 0L
                 for (i in 0 until assets.length()) {
                     val a = assets.getJSONObject(i)
-                    if (a.getString("name").endsWith(".apk")) {
-                        url = a.getString("browser_download_url"); size = a.optLong("size"); break
+                    val u = a.getString("browser_download_url")
+                    // Hanya APK resmi dari rilis repo ini (tolak URL lain bila API dimanipulasi)
+                    if (a.getString("name").let { it.startsWith("PY-Droid-") && it.endsWith(".apk") } &&
+                        u.lowercase().startsWith(RELEASE_PREFIX)
+                    ) {
+                        url = u; size = a.optLong("size"); break
                     }
                 }
                 val rel = ReleaseInfo(
@@ -134,8 +139,20 @@ object Updater {
                     val total = cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                     when (st) {
                         DownloadManager.STATUS_SUCCESSFUL -> {
-                            state.update { it.copy(downloading = false, downloaded = true, progress = 1f) }
-                            openInstaller(app)
+                            val f = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), fileName(rel.version))
+                            if (signatureMatches(app, f) == false) {
+                                runCatching { f.delete() }
+                                state.update {
+                                    it.copy(
+                                        downloading = false, downloaded = false,
+                                        error = tr("Tanda tangan APK tidak cocok dengan PY-Droid resmi. File dihapus demi keamanan.",
+                                            "The APK signature doesn't match official PY-Droid. The file was deleted for safety."),
+                                    )
+                                }
+                            } else {
+                                state.update { it.copy(downloading = false, downloaded = true, progress = 1f) }
+                                openInstaller(app)
+                            }
                         }
                         DownloadManager.STATUS_FAILED -> state.update {
                             it.copy(downloading = false, error = tr("Unduhan gagal", "Download failed"))
@@ -148,6 +165,26 @@ object Updater {
             }
         }
     }
+
+    /**
+     * Cocokkan tanda tangan APK unduhan dengan PY-Droid yang terpasang (termasuk riwayat rotasi kunci).
+     * true = cocok, false = TIDAK cocok (palsu/salah), null = tidak bisa diperiksa (Android tetap memeriksa saat memasang).
+     */
+    fun signatureMatches(ctx: Context, apk: File): Boolean? = try {
+        if (!apk.canRead()) null else {
+            val pm = ctx.packageManager
+            val flag = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+            val info = pm.getPackageArchiveInfo(apk.absolutePath, flag)
+            val si = info?.signingInfo
+            if (info == null || si == null) null
+            else if (info.packageName != ctx.packageName) false
+            else {
+                val apkCerts = (si.signingCertificateHistory.orEmpty() + si.apkContentsSigners.orEmpty()).map { it.toByteArray() }
+                val mine = pm.getPackageInfo(ctx.packageName, flag).signingInfo?.apkContentsSigners.orEmpty().map { it.toByteArray() }
+                if (mine.isEmpty()) null else mine.any { m -> apkCerts.any { it.contentEquals(m) } }
+            }
+        }
+    } catch (_: Throwable) { null }
 
     /** Buka daftar Unduhan; mengetuk APK di sana memasangnya (sumber pemasangan = Unduhan/My Files). */
     fun openInstaller(ctx: Context) {
