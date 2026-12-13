@@ -15,6 +15,10 @@ on:
         description: 'Catatan rilis singkat (tampil di dialog pembaruan aplikasi)'
         required: false
         default: ''
+      prerelease:
+        description: 'Rilis uji (prerelease): tidak dianggap rilis terbaru bagi pengguna versi resmi'
+        required: false
+        default: 'false'
       lookup:
         description: 'Diagnosis: nama kelas teracak dari laporan crash (pisahkan spasi)'
         required: false
@@ -141,3 +145,5 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: PY-Droid-*.apk
           body: ${{ github.event.inputs.notes }}
+          prerelease: ${{ github.event.inputs.prerelease == 'true' }}
+          make_latest: ${{ github.event.inputs.prerelease == 'true' && 'false' || 'true' }}

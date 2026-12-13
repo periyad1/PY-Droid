@@ -57,7 +57,10 @@ fun UpdateCard() {
             }
             s.downloaded -> {
                 Text(tr("Unduhan selesai.", "Download complete."), color = Good, fontWeight = FontWeight.SemiBold)
-                Button(onClick = { Updater.openInstaller(ctx) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Pasang sekarang", "Install now")) }
+                Button(onClick = {
+                    val f = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "PY-Droid-${rel!!.version}.apk")
+                    if (!id.periyadi.pydroid.data.SelfInstaller.installDownloaded(ctx, f)) Updater.openInstaller(ctx)
+                }, modifier = Modifier.fillMaxWidth()) { Text(tr("Pasang sekarang", "Install now")) }
                 InstallHint()
             }
             newer -> {

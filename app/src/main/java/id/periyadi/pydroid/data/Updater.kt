@@ -39,6 +39,7 @@ data class UpdateState(
  */
 object Updater {
     private const val API = "https://api.github.com/repos/periyad1/PY-Droid/releases/latest"
+    private const val LIST_API = "https://api.github.com/repos/periyad1/PY-Droid/releases?per_page=5"
     private const val RELEASE_PREFIX = "https://github.com/periyad1/py-droid/releases/download/"
     val state = MutableStateFlow(UpdateState())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -60,6 +61,13 @@ object Updater {
             val y = b.getOrElse(i) { 0 }
             if (x != y) return x > y
         }
+        // Angka sama: rilis final lebih baru dari versi uji; uji2 lebih baru dari uji1
+        val rs = remote.substringAfter('-', "")
+        val ls = local.substringAfter('-', "")
+        if (ls.startsWith("uji")) {
+            if (rs.isEmpty()) return true
+            if (rs.startsWith("uji")) return (rs.filter { it.isDigit() }.toIntOrNull() ?: 0) > (ls.filter { it.isDigit() }.toIntOrNull() ?: 0)
+        }
         return local.contains("-dev") || local.contains("-local")
     }
 
@@ -75,11 +83,14 @@ object Updater {
         scope.launch {
             state.update { it.copy(checking = true, error = null) }
             try {
-                val c = URL(API).openConnection() as HttpURLConnection
+                // Versi uji juga melihat rilis uji (prerelease); versi resmi hanya rilis resmi terbaru
+                val tester = currentVersion(ctx).contains("-uji")
+                val c = URL(if (tester) LIST_API else API).openConnection() as HttpURLConnection
                 c.connectTimeout = 8000
                 c.readTimeout = 8000
                 c.setRequestProperty("Accept", "application/vnd.github+json")
-                val json = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                val body = c.inputStream.bufferedReader().use { it.readText() }
+                val json = if (tester) org.json.JSONArray(body).getJSONObject(0) else JSONObject(body)
                 c.disconnect()
                 val assets = json.getJSONArray("assets")
                 var url = ""
@@ -151,7 +162,7 @@ object Updater {
                                 }
                             } else {
                                 state.update { it.copy(downloading = false, downloaded = true, progress = 1f) }
-                                openInstaller(app)
+                                if (!SelfInstaller.install(app, f)) openInstaller(app)
                             }
                         }
                         DownloadManager.STATUS_FAILED -> state.update {
