@@ -42,11 +42,32 @@ class BatteryService : Service() {
 
         fun start(ctx: Context) = ContextCompat.startForegroundService(ctx, Intent(ctx, BatteryService::class.java))
         fun stop(ctx: Context) = ctx.stopService(Intent(ctx, BatteryService::class.java))
+
+        /** Jalankan bila pemantau baterai ATAU Penjaga Suhu aktif; hentikan bila keduanya mati. */
+        fun sync(ctx: Context) {
+            val p = AppSettings.prefs.value
+            if (p.batteryGuard || p.thermalGuard) { if (!running.value) runCatching { start(ctx) } } else stop(ctx)
+        }
+        private const val ID_THERMAL = 54
     }
 
     private var limitNotified = false
     private var tempNotifiedAt = 0L
     private val handler = Handler(Looper.getMainLooper())
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val sampler by lazy { id.periyadi.pydroid.data.Sampler(this) }
+    private val thermalTick = object : Runnable {
+        override fun run() {
+            if (AppSettings.prefs.value.thermalGuard) worker.execute {
+                runCatching {
+                    val g = id.periyadi.pydroid.thermal.ThermalGuard
+                    g.record(sampler.sample())
+                    g.check(this@BatteryService)?.let { a -> alert(ID_THERMAL, a.title, a.text, toolTarget = "THERMAL", quiet = a.calm) }
+                }
+            }
+            handler.postDelayed(this, 30_000)
+        }
+    }
     private val widgetTick = object : Runnable {
         override fun run() {
             runCatching { WidgetUpdater.maybeUpdate(this@BatteryService, null, 55_000) }
@@ -71,11 +92,12 @@ class BatteryService : Service() {
         running.value = true
         ContextCompat.registerReceiver(this, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
         handler.post(widgetTick)
+        handler.postDelayed(thermalTick, 2_000)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            AppSettings.update(this) { it.copy(batteryGuard = false) }
+            AppSettings.update(this) { it.copy(batteryGuard = false, thermalGuard = false) }
             stopSelf()
         }
         return START_STICKY
@@ -84,6 +106,8 @@ class BatteryService : Service() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(receiver) }
         handler.removeCallbacks(widgetTick)
+        handler.removeCallbacks(thermalTick)
+        worker.shutdownNow()
         running.value = false
         super.onDestroy()
     }
@@ -116,7 +140,7 @@ class BatteryService : Service() {
         if (!charging || level < p.chargeLimit - 5) limitNotified = false
         // Suhu
         val now = System.currentTimeMillis()
-        if (temp >= p.tempLimit && now - tempNotifiedAt > 15 * 60_000) {
+        if (!p.thermalGuard && temp >= p.tempLimit && now - tempNotifiedAt > 15 * 60_000) {
             tempNotifiedAt = now
             alert(
                 ID_TEMP,
@@ -143,7 +167,13 @@ class BatteryService : Service() {
         val stop = PendingIntent.getService(this, 21, Intent(this, BatteryService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CH_FG)
             .setSmallIcon(R.drawable.ic_stat_py)
-            .setContentTitle(tr("Pemantau baterai aktif", "Battery monitor on"))
+            .setContentTitle(
+                when {
+                    AppSettings.prefs.value.thermalGuard && AppSettings.prefs.value.batteryGuard -> tr("Pemantau baterai & Penjaga Suhu aktif", "Battery monitor & Thermal Guard on")
+                    AppSettings.prefs.value.thermalGuard -> tr("Penjaga Suhu aktif", "Thermal Guard on")
+                    else -> tr("Pemantau baterai aktif", "Battery monitor on")
+                },
+            )
             .setContentText(text ?: tr("Mencatat riwayat & memantau batas isi/suhu", "Logging history & watching charge/temperature limits"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -153,8 +183,9 @@ class BatteryService : Service() {
             .build()
     }
 
-    private fun alert(id: Int, title: String, text: String) {
-        val open = PendingIntent.getActivity(this, 22, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    private fun alert(id: Int, title: String, text: String, toolTarget: String? = null, quiet: Boolean = false) {
+        val target = Intent(this, MainActivity::class.java).apply { toolTarget?.let { putExtra(MainActivity.EXTRA_TOOL, it) } }
+        val open = PendingIntent.getActivity(this, 22 + id, target, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(this, CH_ALERT)
             .setSmallIcon(R.drawable.ic_stat_py)
             .setContentTitle(title)
@@ -162,7 +193,8 @@ class BatteryService : Service() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .setContentIntent(open)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
+            .setSilent(quiet)
             .build()
         runCatching { getSystemService(NotificationManager::class.java).notify(id, n) }
     }
@@ -173,6 +205,6 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         AppSettings.init(ctx)
-        if (AppSettings.prefs.value.batteryGuard) runCatching { BatteryService.start(ctx) }
+        if (AppSettings.prefs.value.let { it.batteryGuard || it.thermalGuard }) runCatching { BatteryService.start(ctx) }
     }
 }

@@ -146,6 +146,7 @@ enum class Tool(private val idL: String, private val enL: String) {
     PERMS("Audit Izin Aplikasi", "App Permission Audit"),
     RAM("RAM & Aplikasi Aktif", "RAM & Active Apps"),
     PYHIDE("PY-Hide", "PY-Hide"),
+    THERMAL("Penjaga Suhu", "Thermal Guard"),
     SETTINGS("Pengaturan", "Settings"),
     ABOUT("Tentang PY-Droid", "About PY-Droid");
 
@@ -153,12 +154,28 @@ enum class Tool(private val idL: String, private val enL: String) {
 }
 
 class MainActivity : androidx.fragment.app.FragmentActivity() {
+    companion object {
+        /** Notifikasi dapat membuka alat tertentu (mis. Penjaga Suhu). Hanya nama Tool yang dikenal yang diterima. */
+        const val EXTRA_TOOL = "id.periyadi.pydroid.OPEN_TOOL"
+    }
+
+    private fun openToolFrom(i: android.content.Intent?) {
+        val name = i?.getStringExtra(EXTRA_TOOL) ?: return
+        Tool.entries.firstOrNull { it.name == name }?.let { Nav.request.value = it }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        openToolFrom(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
         id.periyadi.pydroid.hide.Vault.wipeTemp(this)
         AppSettings.init(this)
-        if (AppSettings.prefs.value.batteryGuard && !BatteryService.running.value) runCatching { BatteryService.start(this) }
+        if (AppSettings.prefs.value.let { it.batteryGuard || it.thermalGuard } && !BatteryService.running.value) runCatching { BatteryService.start(this) }
+        openToolFrom(intent)
         enableEdgeToEdge()
         val sampler = Sampler(this)
         lifecycleScope.launch {
@@ -282,6 +299,7 @@ fun AppRoot() {
                 Tool.PERMS -> PermScreen()
                 Tool.RAM -> RamScreen()
                 Tool.PYHIDE -> id.periyadi.pydroid.hide.PyHideScreen()
+                Tool.THERMAL -> id.periyadi.pydroid.thermal.ThermalScreen()
                 Tool.SETTINGS -> SettingsScreen()
                 Tool.ABOUT -> AboutScreen()
                 null -> when (tab) {

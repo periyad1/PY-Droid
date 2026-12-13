@@ -47,6 +47,10 @@ data class Prefs(
     val batteryGuard: Boolean = false,
     val chargeLimit: Int = 80,
     val tempLimit: Int = 42,
+    // --- Penjaga Suhu ---
+    val thermalGuard: Boolean = false,
+    val thermalLimit: Int = 40,
+    val thermalRise: Float = 2f,
     // --- Tools yang disematkan ---
     val pinned: List<String> = listOf("FILES", "SPEED", "WIFI"),
 ) {
@@ -78,6 +82,9 @@ object AppSettings {
             batteryGuard = sp.getBoolean("batteryGuard", false),
             chargeLimit = sp.getInt("chargeLimit", 80),
             tempLimit = sp.getInt("tempLimit", 42),
+            thermalGuard = sp.getBoolean("thermalGuard", false),
+            thermalLimit = sp.getInt("thermalLimit", 40),
+            thermalRise = sp.getFloat("thermalRise", 2f),
             pinned = sp.getString("pinned", null)?.split(',')?.filter { it.isNotBlank() } ?: listOf("FILES", "SPEED", "WIFI"),
         )
         apply(ctx, p, save = false)
@@ -109,6 +116,9 @@ object AppSettings {
                 .putBoolean("batteryGuard", p.batteryGuard)
                 .putInt("chargeLimit", p.chargeLimit)
                 .putInt("tempLimit", p.tempLimit)
+                .putBoolean("thermalGuard", p.thermalGuard)
+                .putInt("thermalLimit", p.thermalLimit)
+                .putFloat("thermalRise", p.thermalRise)
                 .putString("pinned", p.pinned.joinToString(","))
                 .apply()
         }

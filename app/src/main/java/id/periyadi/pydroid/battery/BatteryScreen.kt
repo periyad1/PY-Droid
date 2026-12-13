@@ -95,7 +95,7 @@ fun BatteryScreen() {
             else { AppSettings.update(ctx) { it.copy(batteryGuard = true) }; BatteryService.start(ctx) }
         } else {
             AppSettings.update(ctx) { it.copy(batteryGuard = false) }
-            BatteryService.stop(ctx)
+            BatteryService.sync(ctx)
         }
     }
 

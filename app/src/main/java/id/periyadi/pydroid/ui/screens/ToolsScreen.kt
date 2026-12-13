@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -97,6 +98,7 @@ private fun groups(overlayOn: Boolean): List<ToolGroup> {
         ToolGroup(
             tr("Performa", "Performance"), listOf(
                 ToolItem("RAM", Icons.Rounded.Memory, tr("RAM & aplikasi aktif", "RAM & active apps"), tr("Rincian & siapa di latar", "Breakdown & who runs in background"), perf, Tool.RAM),
+                ToolItem("THERMAL", Icons.Rounded.Thermostat, tr("Penjaga Suhu", "Thermal Guard"), tr("Analisis penyebab panas", "Why your phone heats up"), Warn, Tool.THERMAL),
                 ToolItem("BATTERY", Icons.Rounded.BatteryChargingFull, tr("Riwayat baterai", "Battery history"), tr("Grafik 24 jam & peringatan", "24-hour chart & alerts"), Good, Tool.BATTERY),
             ),
         ),

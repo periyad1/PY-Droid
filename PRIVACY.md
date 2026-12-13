@@ -22,6 +22,7 @@ PY-Droid membaca informasi berikut **hanya untuk ditampilkan kepada Anda**:
 | Aplikasi aktif dan waktu pemakaian | RAM & aplikasi aktif, Manajer aplikasi | Akses data penggunaan |
 | Nama Wi-Fi dan jaringan sekitar | Jaringan, Wi-Fi Analyzer | Lokasi / perangkat Wi-Fi sekitar |
 | Perangkat di jaringan lokal | Pemindai jaringan | Wi-Fi, multicast |
+| Suhu, status panas, pengisian, beban CPU, kecerahan, sinyal, sensor cahaya, aplikasi yang lama di layar | Penjaga Suhu (analisis penyebab panas) | Akses data penggunaan; "Ubah setelan sistem" hanya untuk tombol turunkan kecerahan |
 
 Lokasi **tidak** dipakai untuk melacak posisi Anda. Android mewajibkan izin ini untuk membaca nama dan daftar jaringan Wi-Fi.
 
@@ -29,6 +30,7 @@ Lokasi **tidak** dipakai untuk melacak posisi Anda. Android mewajibkan izin ini 
 
 - Pengaturan aplikasi (bahasa, tema, gambar latar, preferensi File Manager).
 - Riwayat baterai 7 hari terakhir, bila pemantau baterai diaktifkan.
+- Riwayat kejadian panas (50 terakhir: waktu, suhu puncak, penyebab), bila Penjaga Suhu diaktifkan.
 - Catatan error (crash) untuk ditampilkan kepada Anda saat aplikasi dibuka kembali. Catatan ini tidak dikirim ke mana pun.
 - Izin folder cloud yang Anda berikan lewat pemilih file Android.
 - File PY-Hide: terenkripsi AES-256 di folder `PY-Hide` di penyimpanan HP. Kata sandi dan kode pemulihan tidak pernah disimpan dalam bentuk asli dan tidak dikirim ke mana pun; bila sidik jari diaktifkan, kuncinya disimpan di chip keamanan HP.
