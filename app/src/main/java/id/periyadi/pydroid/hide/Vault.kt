@@ -324,10 +324,13 @@ object Vault {
     fun add(paths: List<String>, baseDir: String, label: String): Outcome {
         val jobs = mutableListOf<Pair<File, String>>() // (file, folder virtual)
         val roots = paths.map { File(it) }
+        val vaultCanon = dir.canonicalPath
+        fun insideVault(f: File) = f.canonicalPath.let { it == vaultCanon || it.startsWith(vaultCanon + File.separator) }
         for (r in roots) {
-            if (r.canonicalPath.startsWith(dir.canonicalPath)) continue // jangan masukkan brankas ke dirinya
+            if (insideVault(r)) continue // jangan masukkan brankas ke dirinya
             if (r.isDirectory) {
-                r.walkTopDown().filter { it.isFile }.forEach { f ->
+                // Lewati folder PY-Hide bila berada di dalam folder yang dipilih (mis. memilih seluruh Internal)
+                r.walkTopDown().onEnter { !insideVault(it) }.filter { it.isFile && !insideVault(it) }.forEach { f ->
                     val rel = f.parentFile!!.relativeTo(r.parentFile!!).invariantSeparatorsPath
                     jobs += f to listOf(baseDir, rel).filter { it.isNotEmpty() }.joinToString("/")
                 }
