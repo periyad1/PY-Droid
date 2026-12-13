@@ -180,14 +180,35 @@ object RamCleaner {
         )),
     )
 
-    private fun resolves(ctx: Context, i: Intent) = try {
-        i.resolveActivity(ctx.packageManager) != null
+    /**
+     * Benar-benar ditanyakan ke sistem. (Intent.resolveActivity() langsung mengembalikan
+     * komponen eksplisit tanpa memeriksa, sehingga Device care "terdeteksi" di vivo.)
+     */
+    private fun resolves(ctx: Context, i: Intent): Boolean = try {
+        val pm = ctx.packageManager
+        val c = i.component
+        if (c != null) pm.getActivityInfo(c, 0).let { it.exported && it.enabled }
+        else pm.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY) != null
     } catch (_: Throwable) { false }
 
+    /** Kata kunci merek per kandidat, agar pembersih merek HP ini dicoba lebih dulu. */
+    private val brandKeys = mapOf(
+        "Device care" to listOf("samsung"),
+        "Security → Cleaner" to listOf("xiaomi", "redmi", "poco"),
+        "Phone Manager" to listOf("oppo", "realme", "oneplus", "huawei", "honor"),
+        "i Manager → Space cleanup" to listOf("vivo", "iqoo"),
+        "Phone Master" to listOf("infinix", "tecno", "itel"),
+        "Mobile Manager" to listOf("asus"),
+    )
+
     /** Pembersih pertama yang benar-benar ada di HP ini, atau null. */
-    fun detect(ctx: Context): Target? = candidates(ctx)
+    fun detect(ctx: Context): Target? {
+        val brand = (android.os.Build.MANUFACTURER + " " + android.os.Build.BRAND).lowercase()
+        return candidates(ctx)
+        .sortedByDescending { t -> brandKeys[t.nameEn].orEmpty().any { brand.contains(it) } }
         .map { t -> Target(t.nameId, t.nameEn, t.intents.filter { resolves(ctx, it) }) }
         .firstOrNull { it.intents.isNotEmpty() }
+    }
 
     fun open(ctx: Context, t: Target? = detect(ctx)): Boolean {
         for (i in t?.intents.orEmpty()) {
