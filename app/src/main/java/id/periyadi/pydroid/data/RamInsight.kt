@@ -128,7 +128,15 @@ object RamCleaner {
     }
 
     private fun cmp(pkg: String, cls: String) = Intent().setClassName(pkg, cls)
-    private fun launch(ctx: Context, vararg pkgs: String) = pkgs.mapNotNull { ctx.packageManager.getLaunchIntentForPackage(it) }
+    /** Intent peluncur; bila aplikasi tak punya ikon peluncur, ambil aktivitas MAIN pertamanya. */
+    private fun launch(ctx: Context, vararg pkgs: String): List<Intent> = pkgs.mapNotNull { p ->
+        val pm = ctx.packageManager
+        pm.getLaunchIntentForPackage(p) ?: try {
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).setPackage(p), 0)
+                .firstOrNull { it.activityInfo.exported }
+                ?.let { Intent(Intent.ACTION_MAIN).setClassName(p, it.activityInfo.name) }
+        } catch (_: Throwable) { null }
+    }
 
     private fun candidates(ctx: Context): List<Target> = listOf(
         Target("Device care", "Device care", listOf(
@@ -142,7 +150,7 @@ object RamCleaner {
             cmp("com.miui.cleanmaster", "com.miui.optimizecenter.MainActivity"),
         ) + launch(ctx, "com.miui.securitycenter", "com.miui.cleanmaster")),
         Target("Pengelola Ponsel", "Phone Manager", launch(ctx, "com.coloros.phonemanager", "com.oplus.phonemanager", "com.oneplus.security")),
-        Target("i Manager", "i Manager", launch(ctx, "com.iqoo.secure", "com.vivo.abe")),
+        Target("i Manager", "i Manager", launch(ctx, "com.vivo.imanager", "com.iqoo.secure", "com.vivo.safecenter")),
         Target("Pengelola Ponsel", "Phone Manager", launch(ctx, "com.huawei.systemmanager", "com.hihonor.systemmanager")),
         Target("Phone Master", "Phone Master", launch(ctx, "com.transsion.phonemaster")),
         Target("Mobile Manager", "Mobile Manager", launch(ctx, "com.asus.mobilemanager")),
