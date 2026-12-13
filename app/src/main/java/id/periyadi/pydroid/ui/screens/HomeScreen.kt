@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -364,7 +365,7 @@ private fun QuickActions() {
                 Triple(Icons.Rounded.CleaningServices, tr("Bersihkan", "Clean"), Tool.CLEANER),
                 Triple(Icons.Rounded.Speed, "Speed test", Tool.SPEED),
                 Triple(Icons.Rounded.Folder, "File", Tool.FILES),
-                Triple(Icons.Rounded.Wifi, "Wi-Fi", Tool.WIFI),
+                Triple(Icons.Rounded.Lock, "PY-Hide", Tool.PYHIDE),
             ).forEach { (icon, label, tool) ->
                 Column(
                     Modifier

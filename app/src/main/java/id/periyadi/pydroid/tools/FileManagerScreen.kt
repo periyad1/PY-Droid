@@ -318,7 +318,6 @@ fun FileManagerScreen() {
                     leadingIcon = { Icon(Icons.Rounded.Cloud, null, Modifier.size(18.dp)) },
                 )
             }
-            FilterChip(false, { id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.PYHIDE }, label = { Text("PY-Hide") }, leadingIcon = { Icon(Icons.Rounded.Lock, null, Modifier.size(18.dp)) })
             FilterChip(false, { dialog = FmDialog.CLOUD }, label = { Text("Cloud") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) })
         }
 
@@ -342,6 +341,9 @@ fun FileManagerScreen() {
                         TextButton(onClick = { go(target) }) { Text(part, maxLines = 1) }
                     }
                 }
+            }
+            IconButton(onClick = { id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.PYHIDE }) {
+                Icon(Icons.Rounded.Lock, tr("Buka PY-Hide", "Open PY-Hide"), tint = MaterialTheme.colorScheme.primary)
             }
             IconButton(onClick = { dialog = FmDialog.MKDIR }) { Icon(Icons.Rounded.CreateNewFolder, tr("Folder baru", "New folder")) }
             IconButton(onClick = { dialog = FmDialog.SETTINGS }) { Icon(Icons.Rounded.Tune, tr("Pengaturan File Manager", "File Manager settings")) }
