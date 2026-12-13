@@ -1,0 +1,17 @@
+PY-Droid memakai komponen sumber terbuka berikut.
+PY-Droid uses the following open-source components.
+
+• AndroidX, Jetpack Compose, Material Components, Kotlin, kotlinx.coroutines
+  © The Android Open Source Project / Google LLC / JetBrains s.r.o. — Apache License 2.0
+• zip4j — © Srikanth Reddy Lingala — Apache License 2.0
+• Apache Commons Compress, Commons IO, Commons Lang — © The Apache Software Foundation — Apache License 2.0
+  (Produk ini menyertakan perangkat lunak yang dikembangkan oleh The Apache Software Foundation, https://www.apache.org/.)
+• XZ for Java — Lasse Collin dkk. — 0BSD / domain publik
+• junrar — © junrar contributors — UnRAR License
+  (Kode sumber UnRAR boleh dipakai untuk membaca/mengekstrak arsip RAR, tetapi tidak boleh dipakai
+  untuk membuat ulang algoritme kompresi RAR. https://github.com/junrar/junrar)
+• SLF4J API — © QOS.ch — MIT License
+• Space Grotesk (huruf tampilan) — © The Space Grotesk Project Authors — SIL Open Font License 1.1
+
+Teks lisensi lengkap: Apache-2.0.txt, SpaceGrotesk-OFL.txt, dan PY-Droid-MIT.txt di menu ini.
+Full license texts: Apache-2.0.txt, SpaceGrotesk-OFL.txt and PY-Droid-MIT.txt in this menu.

@@ -13,18 +13,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -132,6 +137,7 @@ fun AboutScreen() {
                 )
             }
         }
+        item { LegalCard(open = { open(it) }) }
         item {
             SectionCard(tr("Keluarga aplikasi PY", "PY app family"), null) {
                 InfoRow("PY-Sys", tr("Monitor & pembersih menu bar (macOS)", "Menu bar monitor & cleaner (macOS)"))
@@ -141,3 +147,55 @@ fun AboutScreen() {
         }
     }
 }
+
+/** Penafian, ringkasan privasi, dan lisensi (aset di assets/licenses). */
+@Composable
+private fun LegalCard(open: (String) -> Unit) {
+    val ctx = LocalContext.current
+    var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    SectionCard(tr("Lisensi, privasi & penafian", "License, privacy & disclaimer"), Icons.Rounded.Gavel) {
+        Text(
+            tr("PY-Droid diberikan apa adanya, tanpa jaminan. Fitur hapus, pindah, bersihkan, dan ekstrak mengubah file Anda: periksa sebelum mengonfirmasi dan cadangkan data penting. Pengembang tidak bertanggung jawab atas kehilangan data.",
+                "PY-Droid is provided as is, without warranty. Delete, move, clean and extract change your files: check before confirming and back up important data. The developer is not liable for any data loss."),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            tr("Privasi: tanpa akun, iklan, analitik, atau pelacak. Data tetap di HP Anda; internet hanya dipakai untuk speed test, ping/DNS, dan cek pembaruan.",
+                "Privacy: no accounts, ads, analytics or trackers. Data stays on your phone; the internet is only used for speed test, ping/DNS and update checks."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { open("${AppInfo.REPO}/blob/main/PRIVACY.md") }) { Text(tr("Kebijakan privasi", "Privacy policy")) }
+            OutlinedButton(onClick = { shown = "licenses/PY-Droid-MIT.txt" }) { Text(tr("Lisensi", "License")) }
+        }
+        androidx.compose.material3.TextButton(onClick = { shown = "licenses/third_party.txt" }) {
+            Text(tr("Komponen sumber terbuka", "Open-source components"))
+        }
+    }
+    shown?.let { path ->
+        val text = androidx.compose.runtime.remember(path) {
+            runCatching { ctx.assets.open(path).bufferedReader().use { it.readText() } }.getOrDefault("")
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { shown = null },
+            title = { Text(path.substringAfterLast('/').removeSuffix(".txt")) },
+            text = {
+                androidx.compose.foundation.layout.Box(Modifier.limitHeight()) {
+                    Text(text, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()))
+                }
+            },
+            confirmButton = {
+                Row {
+                    if (path.endsWith("third_party.txt")) {
+                        androidx.compose.material3.TextButton(onClick = { shown = "licenses/Apache-2.0.txt" }) { Text("Apache 2.0") }
+                        androidx.compose.material3.TextButton(onClick = { shown = "licenses/SpaceGrotesk-OFL.txt" }) { Text("OFL") }
+                    }
+                    androidx.compose.material3.TextButton(onClick = { shown = null }) { Text(tr("Tutup", "Close")) }
+                }
+            },
+        )
+    }
+}
+
+private fun Modifier.limitHeight() = this.then(Modifier.heightIn(max = 420.dp))

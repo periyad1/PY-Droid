@@ -1,44 +1,71 @@
-<img src="icon.png" width="96" alt="PY-Droid">
+<p align="center"><img src="icon.png" width="112" alt="PY-Droid"></p>
 
-# PY-Droid
+<h1 align="center">PY-Droid</h1>
 
-Aplikasi monitoring perangkat + tools untuk Android, dioptimalkan untuk **Samsung Galaxy S24 Ultra** (berjalan di Android 10+). Bagian dari keluarga aplikasi PY (PY-Sys, PY-Surf).
+<p align="center">
+  <b>Monitor perangkat + kotak alat lengkap untuk Android.</b><br>
+  Gratis · Tanpa iklan · Tanpa pelacak · Dua bahasa (Indonesia/English)
+</p>
+
+<p align="center">
+  <a href="https://github.com/periyad1/PY-Droid/releases/latest"><b>⬇ Unduh APK terbaru</b></a> ·
+  <a href="PRIVACY.md">Kebijakan privasi</a> ·
+  <a href="LICENSE">Lisensi MIT</a>
+</p>
+
+---
+
+Satu aplikasi ringan (±3 MB) yang menggantikan beberapa aplikasi sekaligus: info perangkat, pemantau baterai, pembersih, file manager, Wi-Fi analyzer, pemindai jaringan, dan speed test. Semua data tetap di HP Anda. Bagian dari keluarga aplikasi PY (PY-Sys, PY-Surf).
 
 ## Fitur
 
-**Monitoring**
-- **Dasbor** — beban CPU (estimasi per inti dari frekuensi), RAM, penyimpanan, baterai, status termal & jarak ke throttling, grafik 90 detik.
-- **Baterai** — level, status, arus (mA) & daya (W), tegangan, kesehatan, muatan tersisa, jumlah siklus (Android 14+).
-- **Jaringan** — kecepatan unduh/unggah live, detail Wi-Fi (SSID, sinyal dBm, pita 2,4/5/6 GHz, standar Wi-Fi 6E/7, link speed), IP, gateway, DNS, seluler.
-- **Info perangkat & sensor** — chipset, One UI, layar (resolusi, refresh rate, HDR), kamera (MP), daftar sensor dengan nilai live.
+**Pantau**
+- **Beranda** — skor kesehatan HP, kartu ringkas, dan saran tindakan.
+- **Monitor** — CPU per inti, RAM, penyimpanan, status termal, grafik live.
+- **Baterai** — level, daya pengisian (W), kesehatan (%), jumlah siklus, suhu, riwayat 24 jam/7 hari, peringatan batas isi dan suhu.
+- **RAM & aplikasi aktif** — rincian pemakaian RAM dan aplikasi yang berjalan di latar, dengan saran tindakan.
+- **Info perangkat & sensor** — chipset, layar, kamera, dan nilai sensor live.
+- **Widget layar utama** dan **overlay melayang**.
 
-**Tools**
-- **Pembersih & analisis file** — kategori penyimpanan, file ≥100 MB, duplikat (dicek hash), unduhan > 90 hari, APK sisa, folder kosong. Hapus selalu dengan konfirmasi.
-- **Manajer aplikasi** — ukuran app/data/cache, pemakaian data Wi-Fi/seluler & waktu layar 30 hari, ekspor APK (split → .apks), buka/info/copot.
-- **Speed test** — ping, jitter, unduh, unggah ke Cloudflare.
-- **Ping & DNS** — ICMP (fallback TCP 443), resolusi DNS.
-- **Overlay melayang** — CPU/RAM/suhu/jaringan di atas aplikasi lain.
+**Alat**
+- **File Manager** — salin, pindah, ganti nama, hapus, folder cloud (Drive, OneDrive, dll.), **ekstrak arsip** (ZIP bersandi, 7z, RAR, TAR, GZ, BZ2, XZ) dan **kompres ke ZIP**.
+- **Pembersih** — file besar, duplikat, unduhan lama, APK sisa. Selalu dengan konfirmasi.
+- **Manajer aplikasi** dan **audit izin** — siapa memakai izin berisiko.
+- **Jaringan** — speed test, ping & DNS, Wi-Fi analyzer, pemindai perangkat di jaringan lokal.
 
-## Izin (diminta saat fitur dipakai)
-| Fitur | Izin |
-|---|---|
-| Pembersih | Akses semua file |
-| Manajer aplikasi (ukuran, data, waktu layar) | Akses data penggunaan |
-| Nama Wi-Fi (SSID) | Lokasi |
-| Overlay | Tampilkan di atas aplikasi lain + notifikasi |
+## Pasang
 
-Tidak ada data yang dikirim ke luar HP, kecuali saat Anda menjalankan Speed test / Ping.
+1. Unduh `PY-Droid-x.y.z.apk` dari [Releases](https://github.com/periyad1/PY-Droid/releases/latest).
+2. Buka file APK-nya, lalu izinkan pemasangan dari aplikasi Files/Unduhan bila diminta.
+3. Pembaruan berikutnya cukup dari menu **About → Perbarui**. Data dan pengaturan tetap tersimpan.
 
-## Batasan Android (tanpa root)
-- `/proc/stat` ditutup sejak Android 8 → beban CPU adalah **estimasi dari frekuensi inti**.
-- Sensor suhu CPU/GPU dikunci One UI → yang tersedia: suhu baterai + status termal sistem.
-- Cache aplikasi lain tidak bisa dihapus aplikasi pihak ketiga sejak Android 11 → tombol menuju pembersih bawaan.
+Butuh Android 10 atau lebih baru. Paling teruji di Samsung Galaxy (One UI); merek lain didukung dengan penyesuaian.
 
-## Build & rilis
-APK dirakit oleh GitHub Actions:
-- Setiap push ke `main` → APK dev di tab **Actions → artifact**.
-- Rilis: **Actions → Build APK → Run workflow**, isi versi (mis. `1.0.1`) → APK di **Releases** (`PY-Droid-1.0.1.apk`). Push tag `vX.Y.Z` juga bisa.
+**Muncul "Setelan terbatas" saat mengaktifkan akses?** Buka *Info aplikasi PY-Droid → ⋮ → Izinkan setelan terbatas*, lalu coba lagi. Ini perlindungan Android untuk aplikasi di luar Play Store.
 
-Penandatanganan: memakai `keystore/pydroid-dev.jks` (kunci proyek tetap, agar update bisa dipasang di atas versi lama). Untuk kunci pribadi, isi Secrets `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` — lalu copot versi lama sekali karena tanda tangan berubah.
+## Privasi & keamanan
 
-Build lokal: buka folder di Android Studio (Gradle 8.11+, JDK 17), atau `gradle :app:assembleRelease`.
+- Tidak ada akun, iklan, analitik, atau server. Detailnya di [kebijakan privasi](PRIVACY.md).
+- APK dirakit otomatis oleh GitHub Actions dari kode di repo ini, ditandatangani dengan kunci rilis yang tersimpan terenkripsi.
+- Pembaruan di dalam aplikasi hanya menerima APK resmi dari rilis repo ini dan memeriksa tanda tangannya sebelum dipasang.
+
+## Dukung pengembangan
+
+PY-Droid gratis. Bila bermanfaat, dukungan sukarela lewat QRIS (DANA, GoPay, OVO, ShopeePay, m-banking) sangat membantu:
+
+<p align="center"><img src="docs/donate-qr.png" width="220" alt="QRIS PY-Droid"></p>
+
+Melaporkan bug atau mengusulkan fitur lewat [Issues](https://github.com/periyad1/PY-Droid/issues) juga merupakan dukungan.
+
+## Penafian
+
+PY-Droid diberikan **apa adanya, tanpa jaminan apa pun**. Fitur hapus, pindah, bersihkan, dan ekstrak mengubah file Anda; periksa sebelum mengonfirmasi dan cadangkan data penting. Pengembang tidak bertanggung jawab atas kehilangan data atau kerugian lain akibat pemakaian aplikasi ini. Lihat [LICENSE](LICENSE).
+
+## Untuk pengembang
+
+- Kotlin + Jetpack Compose, minSdk 29, targetSdk 35.
+- Rilis: **Actions → Build APK → Run workflow**, isi versi (mis. `1.9.7`). APK terbit di Releases.
+- Penandatanganan: kunci rilis tersimpan terenkripsi di `keystore/signing.enc` dan dibuka dengan secret `PY_SIGN_PASS`. Sejak 1.9.5 APK memakai rotasi kunci (APK Signature Scheme v3), sehingga update tetap terpasang di atas versi lama.
+- Komponen pihak ketiga dan lisensinya: `app/src/main/assets/licenses/`.
+
+Kode dirilis dengan [Lisensi MIT](LICENSE) © 2026 Periyadi.
