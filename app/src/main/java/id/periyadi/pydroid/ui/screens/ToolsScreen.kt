@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Folder
@@ -116,6 +117,7 @@ private fun groups(overlayOn: Boolean): List<ToolGroup> {
         ),
         ToolGroup(
             tr("Keamanan & tampilan", "Security & display"), listOf(
+                ToolItem("PYHIDE", Icons.Rounded.Lock, "PY-Hide", tr("Brankas file terenkripsi", "Encrypted file vault"), Violet, Tool.PYHIDE),
                 ToolItem("PERMS", Icons.Rounded.Security, tr("Audit izin", "Permission audit"), tr("Izin berisiko per aplikasi", "Risky permissions per app"), Violet, Tool.PERMS),
                 ToolItem(
                     "OVERLAY", Icons.Rounded.PictureInPicture, tr("Overlay melayang", "Floating overlay"),

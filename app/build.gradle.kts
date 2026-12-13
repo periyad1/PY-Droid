@@ -78,4 +78,8 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.10")
     implementation("com.github.junrar:junrar:7.5.5")
+    // PY-Hide: enkripsi (Google Tink) + sidik jari
+    implementation("com.google.crypto.tink:tink-android:1.15.0")
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
 }

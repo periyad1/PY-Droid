@@ -31,6 +31,7 @@ Lokasi **tidak** dipakai untuk melacak posisi Anda. Android mewajibkan izin ini 
 - Riwayat baterai 7 hari terakhir, bila pemantau baterai diaktifkan.
 - Catatan error (crash) untuk ditampilkan kepada Anda saat aplikasi dibuka kembali. Catatan ini tidak dikirim ke mana pun.
 - Izin folder cloud yang Anda berikan lewat pemilih file Android.
+- File PY-Hide: terenkripsi AES-256 di folder `PY-Hide` di penyimpanan HP. Kata sandi dan kode pemulihan tidak pernah disimpan dalam bentuk asli dan tidak dikirim ke mana pun; bila sidik jari diaktifkan, kuncinya disimpan di chip keamanan HP.
 
 Cadangan otomatis Android dimatikan, sehingga data ini tidak ikut tersalin ke cloud.
 
@@ -79,7 +80,7 @@ PY-Droid reads system metrics (CPU, RAM, storage, battery, temperature, sensors)
 
 ## Data stored on the device
 
-Settings, the last 7 days of battery history (when the battery monitor is on), a local crash log shown only to you, and cloud folder permissions you grant through the Android file picker. Android auto-backup is disabled.
+Encrypted PY-Hide files (AES-256) in the `PY-Hide` folder — passwords and recovery codes are never stored in plain form or sent anywhere; settings, the last 7 days of battery history (when the battery monitor is on), a local crash log shown only to you, and cloud folder permissions you grant through the Android file picker. Android auto-backup is disabled.
 
 ## Internet connections
 

@@ -64,7 +64,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import id.periyadi.pydroid.util.tr
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -146,16 +145,18 @@ enum class Tool(private val idL: String, private val enL: String) {
     LAN("Pemindai Jaringan", "Network Scanner"),
     PERMS("Audit Izin Aplikasi", "App Permission Audit"),
     RAM("RAM & Aplikasi Aktif", "RAM & Active Apps"),
+    PYHIDE("PY-Hide", "PY-Hide"),
     SETTINGS("Pengaturan", "Settings"),
     ABOUT("Tentang PY-Droid", "About PY-Droid");
 
     val title: String get() = tr(idL, enL)
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
+        id.periyadi.pydroid.hide.Vault.wipeTemp(this)
         AppSettings.init(this)
         if (AppSettings.prefs.value.batteryGuard && !BatteryService.running.value) runCatching { BatteryService.start(this) }
         enableEdgeToEdge()
@@ -280,6 +281,7 @@ fun AppRoot() {
                 Tool.LAN -> LanScreen()
                 Tool.PERMS -> PermScreen()
                 Tool.RAM -> RamScreen()
+                Tool.PYHIDE -> id.periyadi.pydroid.hide.PyHideScreen()
                 Tool.SETTINGS -> SettingsScreen()
                 Tool.ABOUT -> AboutScreen()
                 null -> when (tab) {

@@ -12,3 +12,9 @@
 -dontwarn java.beans.**
 -dontwarn javax.**
 -dontwarn com.github.junrar.**
+
+# Tink: dependensi opsional
+-dontwarn com.google.errorprone.**
+-dontwarn com.google.api.client.**
+-dontwarn org.joda.time.**
+-dontwarn com.google.crypto.tink.**

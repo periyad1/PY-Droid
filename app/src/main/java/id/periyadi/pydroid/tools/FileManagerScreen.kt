@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -317,6 +318,7 @@ fun FileManagerScreen() {
                     leadingIcon = { Icon(Icons.Rounded.Cloud, null, Modifier.size(18.dp)) },
                 )
             }
+            FilterChip(false, { id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.PYHIDE }, label = { Text("PY-Hide") }, leadingIcon = { Icon(Icons.Rounded.Lock, null, Modifier.size(18.dp)) })
             FilterChip(false, { dialog = FmDialog.CLOUD }, label = { Text("Cloud") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) })
         }
 
@@ -451,6 +453,11 @@ fun FileManagerScreen() {
                             ActionBtn(Icons.Rounded.Unarchive, tr("Ekstrak", "Extract")) {
                                 arcFile = File(selected.first()); selected = emptySet(); dialog = FmDialog.ARCHIVE
                             }
+                        }
+                        if (!inCloud) ActionBtn(Icons.Rounded.Lock, "PY-Hide") {
+                            id.periyadi.pydroid.hide.Vault.pendingAdd.value = selected.toList()
+                            selected = emptySet()
+                            id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.PYHIDE
                         }
                         if (!inCloud) ActionBtn(Icons.Rounded.FolderZip, tr("Kompres ZIP", "Compress ZIP")) { dialog = FmDialog.ZIP }
                         if (!inCloud && count == 1) ActionBtn(Icons.Rounded.Info, tr("Detail", "Details")) { dialog = FmDialog.DETAILS }
