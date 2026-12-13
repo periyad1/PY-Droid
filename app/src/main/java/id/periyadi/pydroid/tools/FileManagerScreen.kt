@@ -6,6 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Cloud
@@ -108,7 +111,7 @@ private val ROOT: String = Environment.getExternalStorageDirectory().absolutePat
 
 private const val ASK_ANDROID = "__ask_android__"
 
-private enum class FmDialog { NONE, DELETE, RENAME, MKDIR, DETAILS, SETTINGS, CLOUD }
+private enum class FmDialog { NONE, DELETE, RENAME, MKDIR, DETAILS, SETTINGS, CLOUD, ARCHIVE, PASSWORD, ZIP }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -135,6 +138,9 @@ fun FileManagerScreen() {
         value = withContext(Dispatchers.IO) { runCatching { CloudOps.roots(ctx) }.getOrDefault(emptyList()) }
     }
     var pendingUpload by remember { mutableStateOf<String?>(null) }
+    var arcFile by remember { mutableStateOf<File?>(null) }
+    var arcHere by remember { mutableStateOf(false) }
+    var arcWrongPw by remember { mutableStateOf(false) }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
@@ -263,6 +269,32 @@ fun FileManagerScreen() {
         scope.launch { listState.scrollToItem(0) }
     }
 
+    // --- Arsip ---
+    fun runExtract(f: File, here: Boolean, pw: String?) {
+        val parent = f.parentFile ?: return
+        scope.launch {
+            val dest = if (here) parent else FileOps.uniqueTarget(parent, Archive.baseName(f.name))
+            val r = withContext(Dispatchers.IO) { Archive.extract(f, dest, pw) }
+            fun cleanup() { if (!here) withContextCleanup(dest) }
+            refresh++
+            when (r) {
+                is Archive.Result.Ok -> {
+                    toast(tr("${r.files} file diekstrak", "${r.files} files extracted"))
+                    if (!here) go(dest.absolutePath)
+                }
+                Archive.Result.NeedPassword, Archive.Result.WrongPassword -> {
+                    cleanup()
+                    arcFile = f; arcHere = here; arcWrongPw = r == Archive.Result.WrongPassword
+                    dialog = FmDialog.PASSWORD
+                }
+                is Archive.Result.Failed -> {
+                    cleanup()
+                    toast(tr("Gagal mengekstrak: ", "Extraction failed: ") + r.msg)
+                }
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         // Pintasan lokal + lokasi cloud
         Row(
@@ -366,6 +398,7 @@ fun FileManagerScreen() {
                                 when {
                                     selected.isNotEmpty() -> selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath
                                     f.isDirectory -> go(f.absolutePath)
+                                    Archive.isArchive(f.name) -> { arcFile = f; dialog = FmDialog.ARCHIVE }
                                     else -> FileOpener.open(ctx, f.absolutePath)
                                 }
                             },
@@ -414,6 +447,12 @@ fun FileManagerScreen() {
                             ActionBtn(Icons.Rounded.Share, tr("Bagikan", "Share")) { runCatching { FileOps.share(ctx, selected.toList()) } }
                         }
                         if (inCloud && selNodes.none { it.isDir }) ActionBtn(Icons.Rounded.Share, tr("Bagikan", "Share")) { runCatching { CloudOps.share(ctx, selNodes) } }
+                        if (!inCloud && count == 1 && Archive.isArchive(File(selected.first()).name)) {
+                            ActionBtn(Icons.Rounded.Unarchive, tr("Ekstrak", "Extract")) {
+                                arcFile = File(selected.first()); selected = emptySet(); dialog = FmDialog.ARCHIVE
+                            }
+                        }
+                        if (!inCloud) ActionBtn(Icons.Rounded.FolderZip, tr("Kompres ZIP", "Compress ZIP")) { dialog = FmDialog.ZIP }
                         if (!inCloud && count == 1) ActionBtn(Icons.Rounded.Info, tr("Detail", "Details")) { dialog = FmDialog.DETAILS }
                         ActionBtn(Icons.Rounded.Delete, tr("Hapus", "Delete"), danger = true) { dialog = FmDialog.DELETE }
                     }
@@ -525,6 +564,54 @@ fun FileManagerScreen() {
                 onConnect = { dialog = FmDialog.NONE; connectCloud() },
                 onGetFiles = { dialog = FmDialog.NONE; runCatching { getFiles.launch(arrayOf("*/*")) } },
             )
+        }
+        FmDialog.ARCHIVE -> {
+            val f = arcFile
+            if (f == null) dialog = FmDialog.NONE
+            else AlertDialog(
+                onDismissRequest = { dialog = FmDialog.NONE },
+                title = { Text(f.name, maxLines = 2) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Hint(tr("Arsip · ${f.length().bytes()}", "Archive · ${f.length().bytes()}"))
+                        TextButton(onClick = { dialog = FmDialog.NONE; runExtract(f, false, null) }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Unarchive, null); Spacer(Modifier.width(8.dp))
+                            Text(tr("Ekstrak ke folder “${Archive.baseName(f.name)}”", "Extract to folder “${Archive.baseName(f.name)}”"), modifier = Modifier.weight(1f))
+                        }
+                        TextButton(onClick = { dialog = FmDialog.NONE; runExtract(f, true, null) }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Unarchive, null); Spacer(Modifier.width(8.dp))
+                            Text(tr("Ekstrak di folder ini", "Extract here"), modifier = Modifier.weight(1f))
+                        }
+                        TextButton(onClick = { dialog = FmDialog.NONE; FileOpener.open(ctx, f.absolutePath) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(tr("Buka dengan aplikasi lain", "Open with another app"), modifier = Modifier.weight(1f))
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { dialog = FmDialog.NONE }) { Text(tr("Batal", "Cancel")) } },
+            )
+        }
+        FmDialog.PASSWORD -> {
+            val f = arcFile
+            if (f == null) dialog = FmDialog.NONE
+            else PasswordDialog(f.name, arcWrongPw, onDismiss = { dialog = FmDialog.NONE }) { pw ->
+                dialog = FmDialog.NONE
+                runExtract(f, arcHere, pw)
+            }
+        }
+        FmDialog.ZIP -> {
+            val paths = selected.toList()
+            val def = if (paths.size == 1) File(paths[0]).let { if (it.isDirectory) it.name else it.nameWithoutExtension } else tr("Arsip", "Archive")
+            NameDialog(tr("Kompres ${paths.size} item ke ZIP", "Compress ${paths.size} items to ZIP"), def, onDismiss = { dialog = FmDialog.NONE }) { name ->
+                dialog = FmDialog.NONE
+                val n = name.trim().ifEmpty { def }.let { if (it.lowercase().endsWith(".zip")) it else "$it.zip" }
+                val target = FileOps.uniqueTarget(dir, n)
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { runCatching { Archive.compressZip(paths, target) } }
+                    selected = emptySet(); refresh++
+                    r.onSuccess { toast(tr("${target.name} dibuat ($it item)", "${target.name} created ($it items)")) }
+                        .onFailure { toast(tr("Gagal mengompres: ", "Compression failed: ") + (it.message ?: "")) }
+                }
+            }
         }
         FmDialog.NONE -> {}
     }
@@ -698,6 +785,29 @@ private fun ActionBtn(icon: ImageVector, label: String, danger: Boolean = false,
 }
 
 @Composable
+private fun PasswordDialog(name: String, wrong: Boolean, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+    var pw by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Arsip bersandi", "Password-protected archive")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(name, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                OutlinedTextField(
+                    pw, { pw = it }, singleLine = true,
+                    label = { Text(tr("Kata sandi", "Password")) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    isError = wrong,
+                    supportingText = if (wrong) ({ Text(tr("Kata sandi salah, coba lagi", "Wrong password, try again")) }) else null,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onOk(pw) }, enabled = pw.isNotEmpty()) { Text(tr("Ekstrak", "Extract")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Batal", "Cancel")) } },
+    )
+}
+
+@Composable
 private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
@@ -769,4 +879,9 @@ private fun SwitchRow(title: String, sub: String?, checked: Boolean, onChange: (
         }
         Switch(checked, onChange)
     }
+}
+
+/** Hapus folder tujuan yang baru dibuat bila ekstrak gagal / perlu sandi. */
+private fun withContextCleanup(dest: File) {
+    runCatching { dest.deleteRecursively() }
 }
