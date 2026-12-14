@@ -36,6 +36,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -172,6 +176,8 @@ fun FileManagerScreen() {
     var arcWrongPw by remember { mutableStateOf(false) }
     // Penampil foto & video bawaan: (daftar file, posisi awal)
     var viewer by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
+    // Menu tekan-lama (drop-down) untuk satu file/folder lokal
+    var menuFor by remember { mutableStateOf<String?>(null) }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
@@ -341,6 +347,37 @@ fun FileManagerScreen() {
         scope.launch { listState.scrollToItem(0); runCatching { gridState.scrollToItem(0) } }
     }
 
+    // --- Menu tekan-lama ---
+    fun handleMenu(f: File, act: String) {
+        val path = f.absolutePath
+        when (act) {
+            "open" -> when {
+                f.isDirectory -> go(path)
+                Archive.isArchive(f.name) -> { arcFile = f; dialog = FmDialog.ARCHIVE }
+                p.fmInternalViewer && isViewable(f) -> {
+                    val media = files.orEmpty().filter { isViewable(it) }
+                    viewer = media to media.indexOfFirst { it.absolutePath == path }.coerceAtLeast(0)
+                }
+                else -> FileOpener.open(ctx, path)
+            }
+            "openwith" -> FileOpener.openExternal(ctx, path)
+            "select" -> selected = setOf(path)
+            "copy" -> FileOps.clip.value = FileClip(ClipMode.COPY, listOf(path))
+            "move" -> FileOps.clip.value = FileClip(ClipMode.MOVE, listOf(path))
+            "rename" -> { selected = setOf(path); dialog = FmDialog.RENAME }
+            "share" -> runCatching { FileOps.share(ctx, listOf(path)) }
+            "extract" -> { arcFile = f; dialog = FmDialog.ARCHIVE }
+            "zip" -> { selected = setOf(path); dialog = FmDialog.ZIP }
+            "hide" -> {
+                id.periyadi.pydroid.hide.Vault.pendingAdd.value = listOf(path)
+                id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.PYHIDE
+            }
+            "upload" -> { pendingUpload = path; createDoc.launch(f.name) }
+            "details" -> { selected = setOf(path); dialog = FmDialog.DETAILS }
+            "delete" -> { selected = setOf(path); dialog = FmDialog.DELETE }
+        }
+    }
+
     // --- Arsip ---
     fun runExtract(f: File, here: Boolean, pw: String?) {
         val parent = f.parentFile ?: return
@@ -499,8 +536,12 @@ fun FileManagerScreen() {
                                     else -> FileOpener.open(ctx, f.absolutePath)
                                 }
                             },
-                            onLongClick = { selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath },
+                            onLongClick = {
+                                if (selected.isEmpty()) menuFor = f.absolutePath
+                                else selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath
+                            },
                         )
+                        if (menuFor == f.absolutePath) Box { FileMenu(f, onDismiss = { menuFor = null }, onAction = { act -> menuFor = null; handleMenu(f, act) }) }
                     }
                 }
             }
@@ -558,8 +599,12 @@ fun FileManagerScreen() {
                                     else -> FileOpener.open(ctx, f.absolutePath)
                                 }
                             },
-                            onLongClick = { selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath },
+                            onLongClick = {
+                                if (selected.isEmpty()) menuFor = f.absolutePath
+                                else selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath
+                            },
                         )
+                        if (menuFor == f.absolutePath) Box { FileMenu(f, onDismiss = { menuFor = null }, onAction = { act -> menuFor = null; handleMenu(f, act) }) }
                     }
                 }
             }
@@ -580,42 +625,58 @@ fun FileManagerScreen() {
                             else selected = files.orEmpty().map { it.absolutePath }.toSet()
                         }) { Icon(Icons.Rounded.Checklist, tr("Pilih semua", "Select all")) }
                     }
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        ActionBtn(Icons.Rounded.ContentCopy, if (inCloud) tr("Salin/unduh", "Copy/download") else tr("Salin", "Copy")) {
+                    // Aksi utama tampil langsung; sisanya di menu "Lainnya" (tanpa perlu menggeser)
+                    val acts = buildList {
+                        add(FmAct("copy", Icons.Rounded.ContentCopy, if (inCloud) tr("Salin/unduh", "Copy/download") else tr("Salin", "Copy")) {
                             FileOps.clip.value = if (inCloud) FileClip(ClipMode.COPY, emptyList(), selNodes) else FileClip(ClipMode.COPY, selected.toList())
                             selected = emptySet(); cloudSel = emptySet()
-                        }
-                        ActionBtn(Icons.Rounded.DriveFileMove, tr("Pindah", "Move")) {
+                        })
+                        add(FmAct("move", Icons.Rounded.DriveFileMove, tr("Pindah", "Move")) {
                             FileOps.clip.value = if (inCloud) FileClip(ClipMode.MOVE, emptyList(), selNodes) else FileClip(ClipMode.MOVE, selected.toList())
                             selected = emptySet(); cloudSel = emptySet()
-                        }
-                        if (count == 1) ActionBtn(Icons.Rounded.DriveFileRenameOutline, tr("Ganti nama", "Rename")) { dialog = FmDialog.RENAME }
-                        if (!inCloud && selected.all { File(it).isFile }) {
-                            ActionBtn(Icons.Rounded.CloudUpload, tr("Upload", "Upload")) {
-                                if (selected.size == 1) {
-                                    pendingUpload = selected.first()
-                                    createDoc.launch(File(selected.first()).name)
-                                } else {
-                                    toast(tr("Pilih Drive / OneDrive di daftar berikut", "Pick Drive / OneDrive in the next list"))
-                                    runCatching { FileOps.share(ctx, selected.toList()) }
-                                }
-                            }
-                            ActionBtn(Icons.Rounded.Share, tr("Bagikan", "Share")) { runCatching { FileOps.share(ctx, selected.toList()) } }
-                        }
-                        if (inCloud && selNodes.none { it.isDir }) ActionBtn(Icons.Rounded.Share, tr("Bagikan", "Share")) { runCatching { CloudOps.share(ctx, selNodes) } }
-                        if (!inCloud && count == 1 && Archive.isArchive(File(selected.first()).name)) {
-                            ActionBtn(Icons.Rounded.Unarchive, tr("Ekstrak", "Extract")) {
-                                arcFile = File(selected.first()); selected = emptySet(); dialog = FmDialog.ARCHIVE
-                            }
-                        }
-                        if (!inCloud) ActionBtn(Icons.Rounded.Lock, "PY-Hide") {
+                        })
+                        if (!inCloud && selected.all { File(it).isFile }) add(FmAct("share", Icons.Rounded.Share, tr("Bagikan", "Share")) { runCatching { FileOps.share(ctx, selected.toList()) } })
+                        if (inCloud && selNodes.none { it.isDir }) add(FmAct("share", Icons.Rounded.Share, tr("Bagikan", "Share")) { runCatching { CloudOps.share(ctx, selNodes) } })
+                        if (count == 1) add(FmAct("rename", Icons.Rounded.DriveFileRenameOutline, tr("Ganti nama", "Rename")) { dialog = FmDialog.RENAME })
+                        if (!inCloud && count == 1 && Archive.isArchive(File(selected.first()).name)) add(FmAct("extract", Icons.Rounded.Unarchive, tr("Ekstrak", "Extract")) {
+                            arcFile = File(selected.first()); selected = emptySet(); dialog = FmDialog.ARCHIVE
+                        })
+                        if (!inCloud) add(FmAct("zip", Icons.Rounded.FolderZip, tr("Kompres ZIP", "Compress ZIP")) { dialog = FmDialog.ZIP })
+                        if (!inCloud) add(FmAct("hide", Icons.Rounded.Lock, "PY-Hide") {
                             id.periyadi.pydroid.hide.Vault.pendingAdd.value = selected.toList()
                             selected = emptySet()
                             id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.PYHIDE
+                        })
+                        if (!inCloud && selected.all { File(it).isFile }) add(FmAct("upload", Icons.Rounded.CloudUpload, tr("Upload ke cloud", "Upload to cloud")) {
+                            if (selected.size == 1) {
+                                pendingUpload = selected.first()
+                                createDoc.launch(File(selected.first()).name)
+                            } else {
+                                toast(tr("Pilih Drive / OneDrive di daftar berikut", "Pick Drive / OneDrive in the next list"))
+                                runCatching { FileOps.share(ctx, selected.toList()) }
+                            }
+                        })
+                        if (!inCloud && count == 1) add(FmAct("details", Icons.Rounded.Info, tr("Detail", "Details")) { dialog = FmDialog.DETAILS })
+                        add(FmAct("delete", Icons.Rounded.Delete, tr("Hapus", "Delete"), danger = true) { dialog = FmDialog.DELETE })
+                    }
+                    val primaryKeys = listOf("copy", "move", if (acts.any { it.key == "share" }) "share" else "rename", "delete")
+                    val primary = acts.filter { it.key in primaryKeys }
+                    val more = acts.filter { it.key !in primaryKeys }
+                    Row(Modifier.fillMaxWidth()) {
+                        primary.forEach { a -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { ActionBtn(a.icon, a.label, a.danger, a.onClick) } }
+                        if (more.isNotEmpty()) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            var open by remember { mutableStateOf(false) }
+                            ActionBtn(Icons.Rounded.MoreVert, tr("Lainnya", "More")) { open = true }
+                            DropdownMenu(open, { open = false }) {
+                                more.forEach { a ->
+                                    DropdownMenuItem(
+                                        text = { Text(a.label, color = if (a.danger) Danger else MaterialTheme.colorScheme.onSurface) },
+                                        leadingIcon = { Icon(a.icon, null, tint = if (a.danger) Danger else MaterialTheme.colorScheme.onSurfaceVariant) },
+                                        onClick = { open = false; a.onClick() },
+                                    )
+                                }
+                            }
                         }
-                        if (!inCloud) ActionBtn(Icons.Rounded.FolderZip, tr("Kompres ZIP", "Compress ZIP")) { dialog = FmDialog.ZIP }
-                        if (!inCloud && count == 1) ActionBtn(Icons.Rounded.Info, tr("Detail", "Details")) { dialog = FmDialog.DETAILS }
-                        ActionBtn(Icons.Rounded.Delete, tr("Hapus", "Delete"), danger = true) { dialog = FmDialog.DELETE }
                     }
                 }
             }
@@ -1184,4 +1245,41 @@ private fun SwitchRow(title: String, sub: String?, checked: Boolean, onChange: (
 /** Hapus folder tujuan yang baru dibuat bila ekstrak gagal / perlu sandi. */
 private fun withContextCleanup(dest: File) {
     runCatching { dest.deleteRecursively() }
+}
+
+/** Satu aksi di bilah bawah File Manager. */
+private class FmAct(val key: String, val icon: ImageVector, val label: String, val danger: Boolean = false, val onClick: () -> Unit)
+
+/** Menu drop-down saat file/folder ditekan lama. */
+@Composable
+private fun FileMenu(f: File, onDismiss: () -> Unit, onAction: (String) -> Unit) {
+    val isDir = remember(f.path) { f.isDirectory }
+    val items = buildList {
+        add(Triple("open", Icons.AutoMirrored.Rounded.OpenInNew, if (isDir) tr("Buka folder", "Open folder") else tr("Buka", "Open")))
+        if (!isDir) add(Triple("openwith", Icons.Rounded.Apps, tr("Buka dengan…", "Open with…")))
+        add(Triple("select", Icons.Rounded.Checklist, tr("Pilih beberapa", "Select multiple")))
+        add(Triple("copy", Icons.Rounded.ContentCopy, tr("Salin", "Copy")))
+        add(Triple("move", Icons.Rounded.DriveFileMove, tr("Pindahkan", "Move")))
+        add(Triple("rename", Icons.Rounded.DriveFileRenameOutline, tr("Ganti nama", "Rename")))
+        if (!isDir) add(Triple("share", Icons.Rounded.Share, tr("Bagikan", "Share")))
+        if (!isDir && Archive.isArchive(f.name)) add(Triple("extract", Icons.Rounded.Unarchive, tr("Ekstrak", "Extract")))
+        add(Triple("zip", Icons.Rounded.FolderZip, tr("Kompres ZIP", "Compress ZIP")))
+        add(Triple("hide", Icons.Rounded.Lock, tr("Pindah ke PY-Hide", "Move to PY-Hide")))
+        if (!isDir) add(Triple("upload", Icons.Rounded.CloudUpload, tr("Upload ke cloud", "Upload to cloud")))
+        add(Triple("details", Icons.Rounded.Info, tr("Detail", "Details")))
+        add(Triple("delete", Icons.Rounded.Delete, tr("Hapus", "Delete")))
+    }
+    DropdownMenu(expanded = true, onDismissRequest = onDismiss) {
+        Text(f.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 240.dp))
+        HorizontalDivider()
+        items.forEach { (key, icon, label) ->
+            val danger = key == "delete"
+            DropdownMenuItem(
+                text = { Text(label, color = if (danger) Danger else MaterialTheme.colorScheme.onSurface) },
+                leadingIcon = { Icon(icon, null, tint = if (danger) Danger else MaterialTheme.colorScheme.onSurfaceVariant) },
+                onClick = { onAction(key) },
+            )
+        }
+    }
 }
