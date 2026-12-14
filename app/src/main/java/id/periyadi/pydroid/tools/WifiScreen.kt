@@ -314,7 +314,7 @@ private fun ChannelGraph(aps: List<Ap>, band: Int) {
                 val th = layout.size.height.toFloat()
                 // Puncak kurva Bézier ± 0,75 × tinggi kontrol
                 val peak = h - (h - y(ap.rssi)) * 0.75f
-                var left = (x(ap.centerFreq) - tw / 2).coerceIn(0f, w - tw)
+                var left = (x(ap.centerFreq.toFloat()) - tw / 2).coerceIn(0f, w - tw)
                 var topY = (peak - th - 2.dp.toPx()).coerceAtLeast(0f)
                 var r = androidx.compose.ui.geometry.Rect(left, topY, left + tw, topY + th)
                 var guard = 0
