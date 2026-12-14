@@ -188,8 +188,10 @@ object FileOps {
     }
 
     fun share(ctx: Context, paths: List<String>) {
-        val uris = ArrayList<Uri>(paths.map { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(it)) })
-        if (uris.isEmpty()) return
+        val uris = ArrayList<Uri>(paths.mapNotNull { runCatching { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(it)) }.getOrNull() })
+        if (uris.isEmpty()) {
+            android.widget.Toast.makeText(ctx, tr("File ini tidak bisa dibagikan", "These files can't be shared"), android.widget.Toast.LENGTH_SHORT).show(); return
+        }
         val intent = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).setType(FileOpener.mimeOf(paths[0]).replace("*/*", "application/octet-stream"))
                 .putExtra(Intent.EXTRA_STREAM, uris[0])

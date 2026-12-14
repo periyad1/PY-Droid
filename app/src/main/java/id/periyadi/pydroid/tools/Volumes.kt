@@ -18,9 +18,17 @@ object Volumes {
 
     val internalPath: String get() = Environment.getExternalStorageDirectory().absolutePath
 
-    private fun dirOf(v: StorageVolume): File? =
-        if (Build.VERSION.SDK_INT >= 30) v.directory
-        else runCatching { v.javaClass.getMethod("getPathFile").invoke(v) as File }.getOrNull()
+    private fun dirOf(v: StorageVolume): File? {
+        val d = (if (Build.VERSION.SDK_INT >= 30) v.directory
+        else runCatching { v.javaClass.getMethod("getPathFile").invoke(v) as File }.getOrNull()) ?: return null
+        // Sebagian HP (mis. Samsung untuk USB OTG) melaporkan jalur sistem /mnt/media_rw/XXXX.
+        // Pakai jalur normal /storage/XXXX bila ada — itu jalur yang dipakai aplikasi lain.
+        if (d.absolutePath.startsWith("/mnt/media_rw/")) {
+            val alt = File("/storage", d.name)
+            if (alt.isDirectory && alt.canRead()) return alt
+        }
+        return d
+    }
 
     /** Daftar volume terpasang; internal selalu pertama. */
     fun list(ctx: Context): List<Vol> {

@@ -44,7 +44,11 @@ object FileOpener {
             // PY-Droid sengaja tidak punya izin memasang aplikasi → tampilkan info APK + jalan ke aplikasi Files
             apkPrompt.value = f.absolutePath; return
         }
-        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+        val uri = try {
+            FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+        } catch (e: IllegalArgumentException) {
+            toast(ctx, tr("Lokasi file ini tidak bisa dibagikan ke aplikasi lain", "This file's location can't be shared with other apps")); return
+        }
         val mime = mimeOf(f.name)
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, mime)

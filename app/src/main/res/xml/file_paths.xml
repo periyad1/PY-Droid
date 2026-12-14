@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <external-path name="storage" path="." />
+    <!-- Memori eksternal (kartu SD / flashdisk USB): /storage/XXXX-XXXX dan jalur sistem /mnt/media_rw/XXXX-XXXX -->
+    <root-path name="volumes" path="storage/" />
+    <root-path name="media_rw" path="mnt/media_rw/" />
     <!-- Salinan sementara PY-Hide (dihapus saat brankas dikunci) -->
     <cache-path name="pyhide" path="pyhide/" />
 </paths>
