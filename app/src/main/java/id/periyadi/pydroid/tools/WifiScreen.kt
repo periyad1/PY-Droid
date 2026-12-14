@@ -12,6 +12,16 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -204,7 +214,12 @@ private fun ApRow(ap: Ap) {
         ap.ssid.ifEmpty { tr("(SSID tersembunyi)", "(hidden SSID)") },
         if (ap.connected) Icons.Rounded.Star else null,
         trailing = {
-            Text("${ap.rssi} dBm", color = signalColor(ap.rssi), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Warna yang sama dengan kurvanya di grafik kanal
+                Box(Modifier.size(12.dp).clip(CircleShape).background(apColor(ap.bssid)))
+                Spacer(Modifier.width(8.dp))
+                Text("${ap.rssi} dBm", color = signalColor(ap.rssi), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            }
         },
     ) {
         UsageBar(((ap.rssi + 100) / 70f).coerceIn(0f, 1f), signalColor(ap.rssi), height = 6.dp)
@@ -236,11 +251,23 @@ private fun Meta(label: String, value: String) {
     }
 }
 
-/** Grafik "bukit" per access point: lebar = lebar kanal, tinggi = kekuatan sinyal. */
+/** Frekuensi tengah (MHz) untuk nomor kanal di pita [band]. */
+private fun chFreq(band: Int, ch: Int): Float = when (band) {
+    2 -> if (ch == 14) 2484f else 2407f + 5f * ch
+    5 -> 5000f + 5f * ch
+    else -> 5950f + 5f * ch
+}
+
+/**
+ * Grafik "bukit" per access point: lebar = lebar kanal, tinggi = kekuatan sinyal.
+ * Tiap bukit diberi nama SSID di puncaknya, angka kanal diletakkan tepat di frekuensinya, dan ada legenda warna.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChannelGraph(aps: List<Ap>, band: Int) {
     val grid = MaterialTheme.colorScheme.outlineVariant
     val label = MaterialTheme.colorScheme.onSurfaceVariant
+    val measurer = rememberTextMeasurer()
     val (fMin, fMax) = when (band) {
         2 -> 2392f to 2497f
         5 -> 5150f to 5895f
@@ -251,16 +278,20 @@ private fun ChannelGraph(aps: List<Ap>, band: Int) {
         5 -> listOf(36, 52, 100, 116, 132, 149, 165)
         else -> listOf(1, 33, 65, 97, 129, 161, 193, 225)
     }
-    Column {
-        Canvas(Modifier.fillMaxWidth().height(170.dp)) {
+    val sorted = aps.sortedByDescending { it.rssi } // label sinyal terkuat ditempatkan dulu
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(210.dp)) {
             val w = size.width
-            val h = size.height
+            val axis = 18.dp.toPx()   // ruang angka kanal di bawah
+            val topPad = 30.dp.toPx() // ruang nama SSID di atas puncak tertinggi
+            val h = size.height - axis
             fun x(f: Float) = (f - fMin) / (fMax - fMin) * w
-            fun y(dbm: Int) = h - ((dbm + 100).coerceIn(0, 70) / 70f) * h
+            fun y(dbm: Int) = h - ((dbm + 100).coerceIn(0, 70) / 70f) * (h - topPad)
             listOf(-90, -70, -50, -30).forEach { d ->
                 drawLine(grid, Offset(0f, y(d)), Offset(w, y(d)), strokeWidth = 1f)
             }
-            aps.forEach { ap ->
+            // Bukit
+            sorted.reversed().forEach { ap ->
                 val c = apColor(ap.bssid)
                 val half = ap.widthMhz / 2f
                 val x0 = x(ap.centerFreq - half)
@@ -273,17 +304,53 @@ private fun ChannelGraph(aps: List<Ap>, band: Int) {
                 drawPath(p, c.copy(alpha = 0.18f))
                 drawPath(p, c, style = Stroke(2.dp.toPx()))
             }
+            // Nama SSID di puncak, digeser ke atas bila bertabrakan dengan label lain
+            val placed = mutableListOf<androidx.compose.ui.geometry.Rect>()
+            sorted.forEach { ap ->
+                val c = apColor(ap.bssid)
+                val name = ap.ssid.ifEmpty { "?" }.let { if (it.length > 14) it.take(13) + "…" else it }
+                val layout = measurer.measure(name, TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold))
+                val tw = layout.size.width.toFloat()
+                val th = layout.size.height.toFloat()
+                // Puncak kurva Bézier ± 0,75 × tinggi kontrol
+                val peak = h - (h - y(ap.rssi)) * 0.75f
+                var left = (x(ap.centerFreq) - tw / 2).coerceIn(0f, w - tw)
+                var topY = (peak - th - 2.dp.toPx()).coerceAtLeast(0f)
+                var r = androidx.compose.ui.geometry.Rect(left, topY, left + tw, topY + th)
+                var guard = 0
+                while (placed.any { it.overlaps(r) } && guard < 6) {
+                    topY = (topY - th).coerceAtLeast(0f)
+                    if (topY == 0f) left = (left + tw * 0.6f).coerceAtMost(w - tw)
+                    r = androidx.compose.ui.geometry.Rect(left, topY, left + tw, topY + th)
+                    guard++
+                }
+                placed += r
+                drawText(layout, color = c, topLeft = Offset(left, topY))
+            }
+            // Angka kanal tepat di posisi frekuensinya
+            ticks.forEach { ch ->
+                val t = measurer.measure("$ch", TextStyle(fontSize = 10.sp))
+                val cx = x(chFreq(band, ch))
+                drawLine(grid, Offset(cx, h), Offset(cx, h + 3.dp.toPx()), strokeWidth = 1f)
+                drawText(t, color = label, topLeft = Offset((cx - t.size.width / 2f).coerceIn(0f, w - t.size.width), h + 4.dp.toPx()))
+            }
         }
-        Box(Modifier.fillMaxWidth().height(16.dp)) {
-            // label kanal
-            Row(Modifier.fillMaxWidth()) {
-                ticks.forEachIndexed { i, ch ->
-                    if (i > 0) Spacer(Modifier.weight(1f))
-                    Text("$ch", style = MaterialTheme.typography.labelSmall, color = label)
+        // Legenda: warna → SSID (kanal, dBm)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            sorted.forEach { ap ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(apColor(ap.bssid)))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "${ap.ssid.ifEmpty { tr("(tersembunyi)", "(hidden)") }} · ch${ap.channel} · ${ap.rssi}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (ap.connected) FontWeight.Bold else FontWeight.Normal,
+                    )
                 }
             }
         }
-        Hint(tr("Sumbu tegak: −100 s.d. −30 dBm. Makin tinggi bukit, makin kuat sinyalnya.", "Vertical axis: −100 to −30 dBm. Taller hill = stronger signal."))
+        Hint(tr("Sumbu tegak: −100 s.d. −30 dBm. Makin tinggi bukit, makin kuat sinyalnya. Titik warna di tiap kartu jaringan di bawah sama dengan warna kurvanya.",
+            "Vertical axis: −100 to −30 dBm. Taller hill = stronger signal. The colour dot on each network card below matches its curve."))
     }
 }
 
