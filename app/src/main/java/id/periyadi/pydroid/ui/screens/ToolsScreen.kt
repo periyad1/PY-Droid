@@ -126,7 +126,7 @@ private fun groups(overlayOn: Boolean): List<ToolGroup> {
                     if (overlayOn) tr("Aktif · ketuk untuk mematikan", "On · tap to turn off") else tr("CPU/RAM di atas aplikasi", "CPU/RAM over other apps"),
                     Violet, null,
                 ),
-                ToolItem("WIDGET", Icons.Rounded.Widgets, tr("Widget beranda", "Home widget"), tr("Tambahkan ke layar utama", "Add to home screen"), Violet, null),
+                ToolItem("WIDGET", Icons.Rounded.Widgets, tr("Widget beranda", "Home widget"), tr("Ringkas / lengkap · real-time", "Compact / full · live"), Violet, null),
             ),
         ),
     )
@@ -139,6 +139,8 @@ fun ToolsScreen(onOpen: (Tool) -> Unit) {
     val prefs by AppSettings.prefs.collectAsStateWithLifecycle()
     val overlayOn by OverlayService.running.collectAsStateWithLifecycle()
     var wantOverlay by remember { mutableStateOf(false) }
+    var widgetDlg by remember { mutableStateOf(false) }
+    if (widgetDlg) id.periyadi.pydroid.widget.WidgetSetupDialog { widgetDlg = false }
     var query by rememberSaveable { mutableStateOf("") }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { OverlayService.start(ctx) }
 
@@ -167,9 +169,7 @@ fun ToolsScreen(onOpen: (Tool) -> Unit) {
         when {
             t != null -> onOpen(t)
             item.key == "OVERLAY" -> toggleOverlay()
-            item.key == "WIDGET" -> if (!WidgetUpdater.requestPin(ctx)) Toast.makeText(
-                ctx, tr("Tekan lama layar utama → Widget → PY-Droid", "Long-press the home screen → Widgets → PY-Droid"), Toast.LENGTH_LONG,
-            ).show()
+            item.key == "WIDGET" -> widgetDlg = true
         }
     }
 

@@ -175,7 +175,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         CrashLog.install(this)
         id.periyadi.pydroid.hide.Vault.wipeTemp(this)
         AppSettings.init(this)
-        if (AppSettings.prefs.value.let { it.batteryGuard || it.thermalGuard } && !BatteryService.running.value) runCatching { BatteryService.start(this) }
+        if (BatteryService.needed(this) && !BatteryService.running.value) runCatching { BatteryService.start(this) }
         openToolFrom(intent)
         enableEdgeToEdge()
         val sampler = Sampler(this)

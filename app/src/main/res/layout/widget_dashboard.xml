@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/d_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:paddingStart="14dp" android:paddingEnd="14dp"
+    android:paddingTop="10dp" android:paddingBottom="12dp" android:background="@drawable/widget_bg_full">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="PY-Droid" android:textColor="#2EC4B6" android:textSize="13sp" android:textStyle="bold" />
+        <TextView android:id="@+id/d_live" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" android:text="" android:textColor="#7BD88F" android:textSize="10sp" android:textStyle="bold" />
+        <TextView android:id="@+id/d_time" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:gravity="end" android:text="" android:textColor="#8D96A3" android:textSize="11sp" android:fontFamily="monospace" />
+        <ImageView android:id="@+id/d_refresh" android:layout_width="28dp" android:layout_height="28dp"
+            android:layout_marginStart="4dp" android:padding="5dp" android:src="@drawable/ic_refresh_small" android:contentDescription="Refresh" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/d_rings" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginTop="2dp">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:orientation="vertical" android:gravity="center_horizontal">
+            <FrameLayout android:layout_width="54dp" android:layout_height="54dp">
+                <ProgressBar android:id="@+id/d_cpu_ring" style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:indeterminate="false" android:max="100" android:progress="0"
+                    android:progressDrawable="@drawable/widget_ring" />
+                <TextView android:id="@+id/d_cpu" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:gravity="center" android:text="–" android:textColor="#F2F4F7" android:textSize="13sp"
+                    android:textStyle="bold" android:fontFamily="sans-serif-condensed" />
+            </FrameLayout>
+            <TextView android:id="@+id/d_cpu_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:text="CPU" android:textColor="#8D96A3" android:textSize="10sp" android:maxLines="1" />
+            <TextView android:id="@+id/d_cpu_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="" android:textColor="#5E6774" android:textSize="9sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:orientation="vertical" android:gravity="center_horizontal">
+            <FrameLayout android:layout_width="54dp" android:layout_height="54dp">
+                <ProgressBar android:id="@+id/d_ram_ring" style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:indeterminate="false" android:max="100" android:progress="0"
+                    android:progressDrawable="@drawable/widget_ring" />
+                <TextView android:id="@+id/d_ram" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:gravity="center" android:text="–" android:textColor="#F2F4F7" android:textSize="13sp"
+                    android:textStyle="bold" android:fontFamily="sans-serif-condensed" />
+            </FrameLayout>
+            <TextView android:id="@+id/d_ram_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:text="RAM" android:textColor="#8D96A3" android:textSize="10sp" android:maxLines="1" />
+            <TextView android:id="@+id/d_ram_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="" android:textColor="#5E6774" android:textSize="9sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:orientation="vertical" android:gravity="center_horizontal">
+            <FrameLayout android:layout_width="54dp" android:layout_height="54dp">
+                <ProgressBar android:id="@+id/d_sto_ring" style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:indeterminate="false" android:max="100" android:progress="0"
+                    android:progressDrawable="@drawable/widget_ring" />
+                <TextView android:id="@+id/d_sto" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:gravity="center" android:text="–" android:textColor="#F2F4F7" android:textSize="13sp"
+                    android:textStyle="bold" android:fontFamily="sans-serif-condensed" />
+            </FrameLayout>
+            <TextView android:id="@+id/d_sto_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:text="Storage" android:textColor="#8D96A3" android:textSize="10sp" android:maxLines="1" />
+            <TextView android:id="@+id/d_sto_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="" android:textColor="#5E6774" android:textSize="9sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:orientation="vertical" android:gravity="center_horizontal">
+            <FrameLayout android:layout_width="54dp" android:layout_height="54dp">
+                <ProgressBar android:id="@+id/d_bat_ring" style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:indeterminate="false" android:max="100" android:progress="0"
+                    android:progressDrawable="@drawable/widget_ring" />
+                <TextView android:id="@+id/d_bat" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:gravity="center" android:text="–" android:textColor="#F2F4F7" android:textSize="13sp"
+                    android:textStyle="bold" android:fontFamily="sans-serif-condensed" />
+            </FrameLayout>
+            <TextView android:id="@+id/d_bat_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:text="Battery" android:textColor="#8D96A3" android:textSize="10sp" android:maxLines="1" />
+            <TextView android:id="@+id/d_bat_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="" android:textColor="#5E6774" android:textSize="9sp" android:maxLines="1" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginTop="8dp">
+        <LinearLayout android:id="@+id/d_temp_card" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="9dp" android:background="@drawable/widget_card">
+            <TextView android:id="@+id/d_temp_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Temperature" android:textColor="#8D96A3" android:textSize="10sp" android:maxLines="1" />
+            <TextView android:id="@+id/d_temp" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="–" android:textColor="#F2F4F7" android:textSize="18sp" android:textStyle="bold"
+                android:fontFamily="sans-serif-condensed" android:maxLines="1" />
+            <TextView android:id="@+id/d_temp_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="" android:textColor="#A9B1BD" android:textSize="10sp" android:maxLines="1" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/d_net_card" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/widget_card">
+            <TextView android:id="@+id/d_net_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Network" android:textColor="#8D96A3" android:textSize="10sp" android:maxLines="1" />
+            <TextView android:id="@+id/d_net" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="–" android:textColor="#2EC4B6" android:textSize="18sp" android:textStyle="bold"
+                android:fontFamily="sans-serif-condensed" android:maxLines="1" />
+            <TextView android:id="@+id/d_net_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="" android:textColor="#A9B1BD" android:textSize="10sp" android:maxLines="1" />
+        </LinearLayout>
+    </LinearLayout>
+    <ImageView android:id="@+id/d_graph" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:minHeight="22dp" android:layout_marginTop="8dp" android:scaleType="fitXY" android:contentDescription="Graph" />
+    <TextView android:id="@+id/d_foot" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:text="" android:textColor="#6B7380" android:textSize="10sp" android:maxLines="1"
+        android:ellipsize="end" />
+</LinearLayout>

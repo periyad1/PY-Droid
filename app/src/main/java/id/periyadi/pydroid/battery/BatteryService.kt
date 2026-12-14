@@ -45,8 +45,14 @@ class BatteryService : Service() {
 
         /** Jalankan bila pemantau baterai ATAU Penjaga Suhu aktif; hentikan bila keduanya mati. */
         fun sync(ctx: Context) {
+            if (needed(ctx)) runCatching { start(ctx) } else if (running.value) stop(ctx)
+        }
+
+        /** Layanan perlu jalan bila pemantau baterai, Penjaga Suhu, atau widget real-time (dengan widget terpasang) aktif. */
+        fun needed(ctx: Context): Boolean {
             val p = AppSettings.prefs.value
-            if (p.batteryGuard || p.thermalGuard) { if (!running.value) runCatching { start(ctx) } } else stop(ctx)
+            return p.batteryGuard || p.thermalGuard ||
+                (p.widgetLive && runCatching { WidgetUpdater.hasWidgets(ctx) }.getOrDefault(false))
         }
         private const val ID_THERMAL = 54
     }
@@ -70,8 +76,15 @@ class BatteryService : Service() {
     }
     private val widgetTick = object : Runnable {
         override fun run() {
-            runCatching { WidgetUpdater.maybeUpdate(this@BatteryService, null, 55_000) }
-            handler.postDelayed(this, 60_000)
+            val p = AppSettings.prefs.value
+            val live = p.widgetLive
+            if (!live) {
+                runCatching { WidgetUpdater.maybeUpdate(this@BatteryService, null, 55_000) }
+            } else if (getSystemService(android.os.PowerManager::class.java)?.isInteractive != false) {
+                // Hanya saat layar menyala; sampling di thread pekerja agar UI utama tidak terganggu.
+                worker.execute { runCatching { WidgetUpdater.update(this@BatteryService, null) } }
+            }
+            handler.postDelayed(this, if (live) p.widgetLiveSec.coerceIn(2, 60) * 1000L else 60_000L)
         }
     }
 
@@ -97,8 +110,18 @@ class BatteryService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            AppSettings.update(this) { it.copy(batteryGuard = false, thermalGuard = false) }
+            AppSettings.update(this) { it.copy(batteryGuard = false, thermalGuard = false, widgetLive = false) }
             stopSelf()
+        } else {
+            // Panggilan ulang (mis. pengaturan berubah): perbarui judul notifikasi & jadwal widget.
+            runCatching {
+                ServiceCompat.startForeground(
+                    this, ID_FG, fgNotification(null),
+                    if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
+                )
+            }
+            handler.removeCallbacks(widgetTick)
+            handler.post(widgetTick)
         }
         return START_STICKY
     }
@@ -168,10 +191,12 @@ class BatteryService : Service() {
         return NotificationCompat.Builder(this, CH_FG)
             .setSmallIcon(R.drawable.ic_stat_py)
             .setContentTitle(
-                when {
-                    AppSettings.prefs.value.thermalGuard && AppSettings.prefs.value.batteryGuard -> tr("Pemantau baterai & Penjaga Suhu aktif", "Battery monitor & Thermal Guard on")
-                    AppSettings.prefs.value.thermalGuard -> tr("Penjaga Suhu aktif", "Thermal Guard on")
-                    else -> tr("Pemantau baterai aktif", "Battery monitor on")
+                AppSettings.prefs.value.let { p ->
+                    listOfNotNull(
+                        if (p.batteryGuard) tr("Pemantau baterai", "Battery monitor") else null,
+                        if (p.thermalGuard) tr("Penjaga Suhu", "Thermal Guard") else null,
+                        if (p.widgetLive) tr("Widget real-time", "Live widget") else null,
+                    ).ifEmpty { listOf("PY-Droid") }.joinToString(" & ") + tr(" aktif", " on")
                 },
             )
             .setContentText(text ?: tr("Mencatat riwayat & memantau batas isi/suhu", "Logging history & watching charge/temperature limits"))
@@ -205,6 +230,6 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         AppSettings.init(ctx)
-        if (AppSettings.prefs.value.let { it.batteryGuard || it.thermalGuard }) runCatching { BatteryService.start(ctx) }
+        if (BatteryService.needed(ctx)) runCatching { BatteryService.start(ctx) }
     }
 }
