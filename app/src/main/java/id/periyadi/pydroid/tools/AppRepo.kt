@@ -21,6 +21,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.zip.ZipEntry
@@ -154,6 +156,51 @@ object AppRepo {
         } catch (_: Throwable) {
         }
         return out
+    }
+
+    // --- Penyegaran ukuran (setelah hapus cache/data di Info aplikasi, Device care, dll.) ---
+    private val touched = mutableSetOf<String>()
+    private var pausedAt = 0L
+
+    /** Tandai aplikasi yang dibuka ke Info aplikasi; ukurannya dibaca ulang saat kembali. */
+    fun markTouched(pkg: String) = synchronized(touched) { touched += pkg }
+
+    fun onPause() { pausedAt = System.currentTimeMillis() }
+
+    /**
+     * Dipanggil saat layar kembali tampil: baca ulang ukuran aplikasi yang tadi dibuka (dua kali,
+     * karena sistem kadang memperbarui statistik sesaat setelah cache dihapus), lalu semua aplikasi
+     * bila pengguna cukup lama di luar (mis. membersihkan cache lewat Device care / i Manager).
+     */
+    fun refreshOnResume(ctx: Context, alsoPkg: String? = null) {
+        val app = ctx.applicationContext
+        if (!hasUsageAccess(app) || apps.value.isEmpty()) return
+        val first = synchronized(touched) { (touched + listOfNotNull(alsoPkg)).toList().also { touched.clear() } }
+        val away = pausedAt > 0 && System.currentTimeMillis() - pausedAt > 4_000
+        if (first.isEmpty() && !away) return
+        scope.launch {
+            if (first.isNotEmpty()) {
+                refreshSizes(app, first)
+                delay(1_500)
+                refreshSizes(app, first)
+            }
+            if (away) refreshSizes(app, apps.value.map { it.pkg })
+        }
+    }
+
+    private fun refreshSizes(ctx: Context, pkgs: List<String>) {
+        val ssm = ctx.getSystemService(StorageStatsManager::class.java) ?: return
+        val user = Process.myUserHandle()
+        val fresh = HashMap<String, android.app.usage.StorageStats>()
+        for (p in pkgs) runCatching { ssm.queryStatsForPackage(StorageManager.UUID_DEFAULT, p, user) }.getOrNull()?.let { fresh[p] = it }
+        if (fresh.isEmpty()) return
+        apps.update { list ->
+            list.map { a ->
+                val st = fresh[a.pkg] ?: return@map a
+                if (st.appBytes == a.appBytes && st.dataBytes == a.dataBytes && st.cacheBytes == a.cacheBytes) a
+                else a.copy(appBytes = st.appBytes, dataBytes = st.dataBytes, cacheBytes = st.cacheBytes)
+            }
+        }
     }
 
     /** Hapus aplikasi yang sudah tidak terpasang dari daftar (setelah uninstall). */

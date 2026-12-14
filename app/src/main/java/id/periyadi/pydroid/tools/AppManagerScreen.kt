@@ -127,8 +127,10 @@ fun AppManagerScreen() {
             AppRepo.load(ctx)
         } else {
             AppRepo.prune(ctx)
+            AppRepo.refreshOnResume(ctx, open?.pkg)
         }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { AppRepo.onPause() }
 
     val shown = remember(apps, query, showSystem, sort) {
         apps.asSequence()
@@ -222,7 +224,8 @@ fun AppManagerScreen() {
 
     open?.let { a ->
         ModalBottomSheet(onDismissRequest = { open = null }) {
-            AppDetail(ctx, a) { open = null }
+            val live = apps.firstOrNull { it.pkg == a.pkg } ?: a
+            AppDetail(ctx, live) { open = null }
         }
     }
 }
@@ -283,6 +286,7 @@ private fun AppDetail(ctx: Context, a: AppItem, onClose: () -> Unit) {
                 Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text(tr("Buka", "Open"))
             }
             FilledTonalButton(onClick = {
+                AppRepo.markTouched(a.pkg)
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.pkg}")))
             }) { Icon(Icons.Rounded.Info, null); Spacer(Modifier.width(4.dp)); Text("Info app") }
             OutlinedButton(enabled = !exporting, onClick = {
