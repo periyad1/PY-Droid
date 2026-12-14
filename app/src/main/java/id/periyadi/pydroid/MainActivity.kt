@@ -90,6 +90,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -262,11 +263,38 @@ private fun CrashDialog() {
 fun AppRoot() {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
-    BackHandler(enabled = tool != null) { tool = null }
+
+    // Riwayat halaman: gesek kembali mengikuti jejak (tab/alat) yang dibuka sebelumnya
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val history = remember { mutableStateListOf<Pair<Tab, Tool?>>() }
+    var lastBackAt by remember { mutableStateOf(0L) }
+    fun go(newTab: Tab, newTool: Tool?) {
+        if (newTab == tab && newTool == tool) return
+        history.add(tab to tool)
+        if (history.size > 30) history.removeAt(0)
+        tab = newTab; tool = newTool
+    }
+    fun back() {
+        if (history.isNotEmpty()) {
+            val (t, tl) = history.removeAt(history.lastIndex)
+            tab = t; tool = tl
+        } else if (tool != null || tab != Tab.HOME) {
+            tab = Tab.HOME; tool = null
+        } else {
+            // Di Beranda tanpa riwayat: tekan kembali dua kali untuk keluar
+            val now = System.currentTimeMillis()
+            if (now - lastBackAt < 2_000) (ctx as? android.app.Activity)?.finish()
+            else {
+                lastBackAt = now
+                android.widget.Toast.makeText(ctx, tr("Gesek kembali sekali lagi untuk keluar", "Go back once more to exit"), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    BackHandler(enabled = true) { back() }
     val navReq by Nav.request.collectAsStateWithLifecycle()
-    LaunchedEffect(navReq) { navReq?.let { tool = it; Nav.request.value = null } }
+    LaunchedEffect(navReq) { navReq?.let { go(tab, it); Nav.request.value = null } }
     val tabReq by Nav.tab.collectAsStateWithLifecycle()
-    LaunchedEffect(tabReq) { tabReq?.let { tab = Tab.entries[it]; tool = null; Nav.tab.value = null } }
+    LaunchedEffect(tabReq) { tabReq?.let { go(Tab.entries[it], null); Nav.tab.value = null } }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -275,7 +303,7 @@ fun AppRoot() {
                 title = { Text(tool?.title ?: tab.label, style = MaterialTheme.typography.headlineSmall) },
                 navigationIcon = {
                     if (tool != null) {
-                        IconButton(onClick = { tool = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Kembali", "Back")) }
+                        IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Kembali", "Back")) }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -284,7 +312,7 @@ fun AppRoot() {
                 ),
             ) else Spacer(Modifier.statusBarsPadding())
         },
-        bottomBar = { if (tool == null) FloatingNav(tab) { tab = it } },
+        bottomBar = { if (tool == null) FloatingNav(tab) { go(it, null) } },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tool) {
@@ -304,7 +332,7 @@ fun AppRoot() {
                 Tool.ABOUT -> AboutScreen()
                 null -> when (tab) {
                     Tab.HOME -> HomeScreen()
-                    Tab.TOOLS -> ToolsScreen(onOpen = { tool = it })
+                    Tab.TOOLS -> ToolsScreen(onOpen = { go(tab, it) })
                     Tab.MONITOR -> MonitorScreen()
                     Tab.INFO -> InfoScreen()
                 }
