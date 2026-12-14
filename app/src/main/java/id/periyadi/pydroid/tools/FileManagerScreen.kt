@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -147,6 +148,10 @@ fun FileManagerScreen() {
 
     var granted by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     var dirPath by rememberSaveable { mutableStateOf(ROOT) }
+    // Dashboard (beranda) & tampilan kategori (Terbaru, Gambar, Video, …)
+    var home by rememberSaveable { mutableStateOf(true) }
+    var collName by rememberSaveable { mutableStateOf<String?>(null) }
+    val coll = collName?.let { n -> MediaIndex.Coll.entries.firstOrNull { it.name == n } }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var refresh by remember { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf(FmDialog.NONE) }
@@ -171,7 +176,7 @@ fun FileManagerScreen() {
     fun openCloud(tree: Uri) {
         cloudTree = tree.toString()
         cloudStack = listOf(CloudOps.rootDocId(tree) to (roots.firstOrNull { it.tree == tree }?.label ?: "Cloud"))
-        cloudSel = emptySet(); selected = emptySet()
+        cloudSel = emptySet(); selected = emptySet(); home = false; collName = null
     }
 
     val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -302,18 +307,22 @@ fun FileManagerScreen() {
     val atRoot = dirPath == curRoot
     val selecting = if (inCloud) cloudSel.isNotEmpty() else selected.isNotEmpty()
 
-    BackHandler(enabled = selecting || inCloud || !atRoot) {
+    val showHome = home && coll == null && !inCloud
+    BackHandler(enabled = !showHome && (selecting || inCloud || !atRoot || coll != null || !home)) {
         when {
             inCloud && cloudSel.isNotEmpty() -> cloudSel = emptySet()
             inCloud && cloudStack.size > 1 -> cloudStack = cloudStack.dropLast(1)
-            inCloud -> cloudTree = null
+            inCloud -> { cloudTree = null; home = true }
             selected.isNotEmpty() -> selected = emptySet()
+            coll != null -> { collName = null; home = true }
+            atRoot -> home = true
             else -> dirPath = dir.parentFile?.absolutePath?.takeIf { it == curRoot || it.startsWith("$curRoot/") } ?: curRoot
         }
     }
 
-    val files by produceState<List<File>?>(null, dirPath, refresh, p.fmShowHidden, p.fmSort, p.fmAscending, p.fmFoldersFirst) {
-        value = withContext(Dispatchers.IO) { FileOps.list(dir, p) }
+    val files by produceState<List<File>?>(null, dirPath, collName, refresh, p.fmShowHidden, p.fmSort, p.fmAscending, p.fmFoldersFirst) {
+        value = null
+        value = withContext(Dispatchers.IO) { coll?.let { MediaIndex.list(ctx, it) } ?: FileOps.list(dir, p) }
     }
     val cloudFiles by produceState<List<CloudNode>?>(null, cloudTree, cloudDoc, refresh, p.fmShowHidden) {
         value = null
@@ -325,7 +334,7 @@ fun FileManagerScreen() {
     }
 
     fun go(path: String) {
-        cloudTree = null
+        cloudTree = null; home = false; collName = null
         dirPath = path; selected = emptySet()
         scope.launch { listState.scrollToItem(0); runCatching { gridState.scrollToItem(0) } }
     }
@@ -357,11 +366,13 @@ fun FileManagerScreen() {
     }
 
     Column(Modifier.fillMaxSize()) {
-        // Pintasan lokal + lokasi cloud
-        Row(
+        // Pintasan lokal + lokasi cloud (disembunyikan di dashboard)
+        if (!showHome) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            FilterChip(false, { home = true; collName = null; cloudTree = null; selected = emptySet() },
+                label = { Text(tr("Beranda", "Home")) }, leadingIcon = { Icon(Icons.Rounded.Home, null, Modifier.size(18.dp)) })
             listOf(
                 ROOT to tr("Internal", "Internal"),
                 "$ROOT/${Environment.DIRECTORY_DOWNLOADS}" to "Download",
@@ -397,6 +408,12 @@ fun FileManagerScreen() {
                         if (i > 0) Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(onClick = { cloudStack = cloudStack.take(i + 1); cloudSel = emptySet() }) { Text(name, maxLines = 1) }
                     }
+                } else if (showHome) {
+                    Text(tr("File", "Files"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 6.dp))
+                } else if (coll != null) {
+                    TextButton(onClick = { home = true; collName = null; selected = emptySet() }) { Text(tr("Beranda", "Home")) }
+                    Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = {}) { Text(coll.label, maxLines = 1) }
                 } else {
                     val parts = dirPath.removePrefix(curRoot).split('/').filter { it.isNotEmpty() }
                     val rootLabel = curVol?.label ?: tr("Internal", "Internal")
@@ -416,8 +433,8 @@ fun FileManagerScreen() {
             IconButton(onClick = { id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.PYHIDE }) {
                 Icon(Icons.Rounded.Lock, tr("Buka PY-Hide", "Open PY-Hide"), tint = MaterialTheme.colorScheme.primary)
             }
-            IconButton(onClick = { dialog = FmDialog.MKDIR }) { Icon(Icons.Rounded.CreateNewFolder, tr("Folder baru", "New folder")) }
-            if (!inCloud) ViewMenu()
+            if (!showHome && coll == null) IconButton(onClick = { dialog = FmDialog.MKDIR }) { Icon(Icons.Rounded.CreateNewFolder, tr("Folder baru", "New folder")) }
+            if (!inCloud && !showHome) ViewMenu()
             IconButton(onClick = { dialog = FmDialog.SETTINGS }) { Icon(Icons.Rounded.Tune, tr("Pengaturan File Manager", "File Manager settings")) }
         }
 
@@ -430,7 +447,21 @@ fun FileManagerScreen() {
         }
 
         val gridMode = !inCloud && (p.fmView == FmView.GRID || p.fmView == FmView.GALLERY)
-        if (gridMode) {
+        if (showHome) {
+            FileHome(
+                Modifier.weight(1f), vols = vols, clouds = roots, refresh = refresh,
+                onOpen = { t ->
+                    when (t) {
+                        is HomeTarget.Path -> go(t.path)
+                        is HomeTarget.Coll -> { collName = t.c.name; home = false; selected = emptySet(); scope.launch { listState.scrollToItem(0); runCatching { gridState.scrollToItem(0) } } }
+                        HomeTarget.PyHide -> id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.PYHIDE
+                    }
+                },
+                onCloud = { c -> openCloud(c.tree) },
+                onAddCloud = { dialog = FmDialog.CLOUD },
+                onClean = { id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.CLEANER },
+            )
+        } else if (gridMode) {
             val gallery = p.fmView == FmView.GALLERY
             val tile = p.fmThumbSize.dp
             val cell = if (gallery) (tile * 1.6f).coerceIn(72.dp, 260.dp) else (tile + 28.dp).coerceAtLeast(72.dp)
@@ -508,7 +539,7 @@ fun FileManagerScreen() {
                         val isSel = f.absolutePath in selected
                         FmRow(
                             f = f, selected = isSel, selecting = selected.isNotEmpty(), thumbs = p.fmThumbs,
-                            thumbSize = p.fmThumbSize.coerceIn(32, 96).dp, compact = p.fmView == FmView.COMPACT,
+                            thumbSize = p.fmThumbSize.coerceIn(32, 96).dp, compact = p.fmView == FmView.COMPACT, showParent = coll != null,
                             onClick = {
                                 when {
                                     selected.isNotEmpty() -> selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath
@@ -856,7 +887,7 @@ private fun CloudSheet(
 @Composable
 private fun FmRow(
     f: File, selected: Boolean, selecting: Boolean, thumbs: Boolean,
-    thumbSize: Dp = 42.dp, compact: Boolean = false,
+    thumbSize: Dp = 42.dp, compact: Boolean = false, showParent: Boolean = false,
     onClick: () -> Unit, onLongClick: () -> Unit,
 ) {
     val box = if (compact) 26.dp else thumbSize
@@ -865,7 +896,7 @@ private fun FmRow(
     val info by produceState("", f.path) {
         value = withContext(Dispatchers.IO) {
             if (isDir) tr("${f.list()?.size ?: 0} item", "${f.list()?.size ?: 0} items") + " · " + ago(f.lastModified())
-            else f.length().bytes() + " · " + ago(f.lastModified())
+            else f.length().bytes() + " · " + ago(f.lastModified()) + if (showParent) " · " + (f.parentFile?.name ?: "") else ""
         }
     }
     Row(
