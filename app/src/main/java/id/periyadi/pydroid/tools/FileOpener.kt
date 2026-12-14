@@ -1,6 +1,9 @@
 package id.periyadi.pydroid.tools
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.net.Uri
+import android.provider.MediaStore
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -44,6 +47,10 @@ object FileOpener {
             // PY-Droid sengaja tidak punya izin memasang aplikasi → tampilkan info APK + jalan ke aplikasi Files
             apkPrompt.value = f.absolutePath; return
         }
+        val cat = FileCategory.of(f.name)
+        if (cat == FileCategory.VIDEO || cat == FileCategory.AUDIO || cat == FileCategory.IMAGES) {
+            if (openMedia(ctx, f, cat)) return
+        }
         val uri = try {
             FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
         } catch (e: IllegalArgumentException) {
@@ -68,6 +75,78 @@ object FileOpener {
             }
         } catch (e: Throwable) {
             toast(ctx, tr("Gagal membuka: ${e.message}", "Could not open: ${e.message}"))
+        }
+    }
+
+    private fun providerUri(ctx: Context, f: File): Uri? =
+        runCatching { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) }.getOrNull()
+
+    /**
+     * Cari URI MediaStore untuk file di [dir] (sekali kueri per volume). URI MediaStore membuat pemutar/galeri
+     * bawaan (mis. Samsung) bisa menelusuri file lain di folder yang sama.
+     */
+    private fun mediaStoreUris(ctx: Context, dir: File, cat: FileCategory): Map<String, Uri> {
+        val out = HashMap<String, Uri>()
+        val vols = runCatching { MediaStore.getExternalVolumeNames(ctx) }.getOrDefault(emptySet())
+        for (vol in vols) {
+            val col = when (cat) {
+                FileCategory.VIDEO -> MediaStore.Video.Media.getContentUri(vol)
+                FileCategory.AUDIO -> MediaStore.Audio.Media.getContentUri(vol)
+                else -> MediaStore.Images.Media.getContentUri(vol)
+            }
+            @Suppress("DEPRECATION")
+            val data = MediaStore.MediaColumns.DATA
+            runCatching {
+                ctx.contentResolver.query(col, arrayOf(MediaStore.MediaColumns._ID, data), "$data LIKE ?", arrayOf(dir.absolutePath + "/%"), null)?.use { c ->
+                    while (c.moveToNext()) {
+                        val path = c.getString(1) ?: continue
+                        if (File(path).parent == dir.absolutePath) out[path] = android.content.ContentUris.withAppendedId(col, c.getLong(0))
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Buka video/audio/foto lewat pilihan aplikasi, sekaligus mengirim seluruh isi folder sebagai daftar putar
+     * (seperti File Commander): ClipData + ekstra MX Player "video_list", dan URI MediaStore bila tersedia.
+     */
+    private fun openMedia(ctx: Context, f: File, cat: FileCategory): Boolean {
+        val dir = f.parentFile ?: return false
+        val all = (dir.listFiles { x -> x.isFile && !x.name.startsWith(".") && FileCategory.of(x.name) == cat } ?: arrayOf(f))
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        // Batasi ±200 item di sekitar file yang dipilih agar data intent tidak terlalu besar
+        val idx = all.indexOfFirst { it.absolutePath == f.absolutePath }.coerceAtLeast(0)
+        val from = (idx - 100).coerceAtLeast(0)
+        val list = all.subList(from, minOf(all.size, from + 200))
+        val ms = mediaStoreUris(ctx, dir, cat)
+        val uris = list.mapNotNull { x -> (ms[x.absolutePath] ?: providerUri(ctx, x))?.let { x to it } }
+        val main = uris.firstOrNull { it.first.absolutePath == f.absolutePath }?.second ?: return false
+        val mime = mimeOf(f.name)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(main, mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (uris.size > 1) {
+            // Izin baca untuk semua file di daftar putar
+            val clip = ClipData.newUri(ctx.contentResolver, f.name, main)
+            uris.forEach { (_, u) -> if (u != main) clip.addItem(ClipData.Item(u)) }
+            intent.clipData = clip
+            // Daftar putar format MX Player (juga dibaca beberapa pemutar lain)
+            intent.putExtra("video_list", uris.map { it.second }.toTypedArray<android.os.Parcelable>())
+            intent.putExtra("video_list.name", uris.map { it.first.nameWithoutExtension }.toTypedArray())
+            intent.putExtra("video_list.filename", uris.map { it.first.name }.toTypedArray())
+            intent.putExtra("video_list_is_explicit", true)
+        }
+        intent.putExtra("title", f.nameWithoutExtension)
+        return try {
+            ctx.startActivity(
+                Intent.createChooser(intent, tr("Buka dengan", "Open with"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 
