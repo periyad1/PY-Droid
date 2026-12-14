@@ -112,6 +112,7 @@ fun MediaViewer(items: List<File>, start: Int, onClose: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ImagePage(f: File, onTap: () -> Unit, onZoom: (Boolean) -> Unit) {
     val conf = LocalConfiguration.current
