@@ -46,6 +46,8 @@ data class Prefs(
     val fmAscending: Boolean = true,
     val fmFoldersFirst: Boolean = true,
     val fmThumbs: Boolean = true,
+    /** Foto & video dibuka di penampil bawaan PY-Droid (default); false = aplikasi lain. */
+    val fmInternalViewer: Boolean = true,
     val fmView: FmView = FmView.LIST,
     /** Ukuran thumbnail (dp) — arti tergantung mode: ikon daftar, ubin grid, atau kotak galeri. */
     val fmThumbSize: Int = 48,
@@ -85,6 +87,7 @@ object AppSettings {
             fmAscending = sp.getBoolean("fmAscending", true),
             fmFoldersFirst = sp.getBoolean("fmFoldersFirst", true),
             fmThumbs = sp.getBoolean("fmThumbs", true),
+            fmInternalViewer = sp.getBoolean("fmInternalViewer", true),
             fmView = enumOr(sp.getString("fmView", null), FmView.LIST),
             fmThumbSize = sp.getInt("fmThumbSize", 48),
             batteryGuard = sp.getBoolean("batteryGuard", false),
@@ -121,6 +124,7 @@ object AppSettings {
                 .putBoolean("fmAscending", p.fmAscending)
                 .putBoolean("fmFoldersFirst", p.fmFoldersFirst)
                 .putBoolean("fmThumbs", p.fmThumbs)
+                .putBoolean("fmInternalViewer", p.fmInternalViewer)
                 .putString("fmView", p.fmView.name)
                 .putInt("fmThumbSize", p.fmThumbSize)
                 .putBoolean("batteryGuard", p.batteryGuard)

@@ -170,6 +170,8 @@ fun FileManagerScreen() {
     var arcFile by remember { mutableStateOf<File?>(null) }
     var arcHere by remember { mutableStateOf(false) }
     var arcWrongPw by remember { mutableStateOf(false) }
+    // Penampil foto & video bawaan: (daftar file, posisi awal)
+    var viewer by remember { mutableStateOf<Pair<List<File>, Int>?>(null) }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
@@ -490,6 +492,10 @@ fun FileManagerScreen() {
                                     selected.isNotEmpty() -> selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath
                                     f.isDirectory -> go(f.absolutePath)
                                     Archive.isArchive(f.name) -> { arcFile = f; dialog = FmDialog.ARCHIVE }
+                                    p.fmInternalViewer && isViewable(f) -> {
+                                        val media = files.orEmpty().filter { isViewable(it) }
+                                        viewer = media to media.indexOfFirst { it.absolutePath == f.absolutePath }.coerceAtLeast(0)
+                                    }
                                     else -> FileOpener.open(ctx, f.absolutePath)
                                 }
                             },
@@ -545,6 +551,10 @@ fun FileManagerScreen() {
                                     selected.isNotEmpty() -> selected = if (isSel) selected - f.absolutePath else selected + f.absolutePath
                                     f.isDirectory -> go(f.absolutePath)
                                     Archive.isArchive(f.name) -> { arcFile = f; dialog = FmDialog.ARCHIVE }
+                                    p.fmInternalViewer && isViewable(f) -> {
+                                        val media = files.orEmpty().filter { isViewable(it) }
+                                        viewer = media to media.indexOfFirst { it.absolutePath == f.absolutePath }.coerceAtLeast(0)
+                                    }
                                     else -> FileOpener.open(ctx, f.absolutePath)
                                 }
                             },
@@ -766,6 +776,7 @@ fun FileManagerScreen() {
         }
         FmDialog.NONE -> {}
     }
+    viewer?.let { (list, i) -> if (list.isNotEmpty()) MediaViewer(list, i) { viewer = null } else viewer = null }
 
     pickerApps?.let { apps ->
         AlertDialog(
@@ -1127,6 +1138,11 @@ private fun FmSettings() {
             AppSettings.update(ctx) { it.copy(fmShowHidden = v) }
         }
         SwitchRow(tr("Folder di atas", "Folders first"), null, p.fmFoldersFirst) { v -> AppSettings.update(ctx) { it.copy(fmFoldersFirst = v) } }
+        SwitchRow(
+            tr("Buka foto & video di PY-Droid", "Open photos & videos in PY-Droid"),
+            tr("Matikan untuk selalu memakai aplikasi lain. Di penampil tetap ada tombol \"Buka dengan\".", "Turn off to always use another app. The viewer still has an \"Open with\" button."),
+            p.fmInternalViewer,
+        ) { v -> AppSettings.update(ctx) { it.copy(fmInternalViewer = v) } }
         SwitchRow(tr("Pratinjau foto & video", "Photo & video previews"), tr("Matikan untuk menghemat baterai di folder besar", "Turn off to save battery in big folders"), p.fmThumbs) { v ->
             AppSettings.update(ctx) { it.copy(fmThumbs = v) }
         }

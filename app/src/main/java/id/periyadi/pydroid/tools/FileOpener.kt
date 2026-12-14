@@ -78,6 +78,9 @@ object FileOpener {
         }
     }
 
+    /** Selalu buka di aplikasi lain (pilihan "Buka dengan"), walau penampil bawaan aktif. */
+    fun openExternal(ctx: Context, path: String) = open(ctx, path)
+
     private fun providerUri(ctx: Context, f: File): Uri? =
         runCatching { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) }.getOrNull()
 

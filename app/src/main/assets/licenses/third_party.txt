@@ -11,6 +11,7 @@ PY-Droid uses the following open-source components.
   (Kode sumber UnRAR boleh dipakai untuk membaca/mengekstrak arsip RAR, tetapi tidak boleh dipakai
   untuk membuat ulang algoritme kompresi RAR. https://github.com/junrar/junrar)
 • Google Tink (kriptografi PY-Hide) — © Google LLC — Apache License 2.0
+• AndroidX Media3 (ExoPlayer, pemutar video) — © The Android Open Source Project — Apache License 2.0
 • AndroidX Biometric — © The Android Open Source Project — Apache License 2.0
 • SLF4J API — © QOS.ch — MIT License
 • Space Grotesk (huruf tampilan) — © The Space Grotesk Project Authors — SIL Open Font License 1.1
