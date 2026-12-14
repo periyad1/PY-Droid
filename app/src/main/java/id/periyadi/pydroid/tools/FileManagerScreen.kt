@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.SdCard
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.ViewHeadline
@@ -92,6 +94,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -257,8 +261,45 @@ fun FileManagerScreen() {
         return
     }
 
+    // Memori eksternal (kartu SD / flashdisk USB): diperbarui saat dipasang/dilepas dan saat layar kembali aktif
+    var vols by remember { mutableStateOf(Volumes.list(ctx)) }
+    DisposableEffect(Unit) {
+        val rcv = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: android.content.Intent) { vols = Volumes.list(ctx); refresh++ }
+        }
+        val f = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_MEDIA_MOUNTED)
+            addAction(android.content.Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(android.content.Intent.ACTION_MEDIA_EJECT)
+            addAction(android.content.Intent.ACTION_MEDIA_REMOVED)
+            addAction(android.content.Intent.ACTION_MEDIA_BAD_REMOVAL)
+            addDataScheme("file")
+        }
+        androidx.core.content.ContextCompat.registerReceiver(ctx, rcv, f, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+        onDispose { runCatching { ctx.unregisterReceiver(rcv) } }
+    }
+    val lifeOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifeOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vols = Volumes.list(ctx) }
+        lifeOwner.lifecycle.addObserver(obs)
+        onDispose { lifeOwner.lifecycle.removeObserver(obs) }
+    }
+    val curVol = Volumes.of(dirPath, vols)
+    val curRoot = curVol?.path ?: ROOT
+    // Memori dilepas saat sedang dibuka → kembali ke Internal
+    LaunchedEffect(curVol, dirPath) {
+        if (!inCloud && (curVol == null || !File(dirPath).exists())) {
+            if (curVol?.removable == true || curVol == null) {
+                if (dirPath != ROOT) {
+                    Toast.makeText(ctx, tr("Memori eksternal dilepas", "External storage removed"), Toast.LENGTH_SHORT).show()
+                    dirPath = ROOT
+                }
+            }
+        }
+    }
+
     val dir = File(dirPath)
-    val atRoot = dirPath == ROOT
+    val atRoot = dirPath == curRoot
     val selecting = if (inCloud) cloudSel.isNotEmpty() else selected.isNotEmpty()
 
     BackHandler(enabled = selecting || inCloud || !atRoot) {
@@ -267,7 +308,7 @@ fun FileManagerScreen() {
             inCloud && cloudStack.size > 1 -> cloudStack = cloudStack.dropLast(1)
             inCloud -> cloudTree = null
             selected.isNotEmpty() -> selected = emptySet()
-            else -> dirPath = dir.parentFile?.absolutePath?.takeIf { it.startsWith(ROOT) } ?: ROOT
+            else -> dirPath = dir.parentFile?.absolutePath?.takeIf { it == curRoot || it.startsWith("$curRoot/") } ?: curRoot
         }
     }
 
@@ -330,6 +371,13 @@ fun FileManagerScreen() {
             ).filter { File(it.first).exists() }.forEach { (path, label) ->
                 FilterChip(!inCloud && dirPath == path, { go(path) }, label = { Text(label) })
             }
+            vols.filter { it.removable }.forEach { v ->
+                FilterChip(
+                    !inCloud && curVol?.path == v.path, { go(v.path) },
+                    label = { Text(v.label + if (v.readOnly) tr(" (baca saja)", " (read-only)") else "", maxLines = 1) },
+                    leadingIcon = { Icon(if (v.usb) Icons.Rounded.Usb else Icons.Rounded.SdCard, null, Modifier.size(18.dp)) },
+                )
+            }
             roots.forEach { r ->
                 FilterChip(
                     cloudTree == r.tree.toString(), { openCloud(r.tree) },
@@ -350,9 +398,13 @@ fun FileManagerScreen() {
                         TextButton(onClick = { cloudStack = cloudStack.take(i + 1); cloudSel = emptySet() }) { Text(name, maxLines = 1) }
                     }
                 } else {
-                    val parts = dirPath.removePrefix(ROOT).split('/').filter { it.isNotEmpty() }
-                    TextButton(onClick = { go(ROOT) }) { Text(tr("Internal", "Internal")) }
-                    var acc = ROOT
+                    val parts = dirPath.removePrefix(curRoot).split('/').filter { it.isNotEmpty() }
+                    val rootLabel = curVol?.label ?: tr("Internal", "Internal")
+                    TextButton(onClick = { go(curRoot) }) {
+                        if (curVol?.removable == true) { Icon(if (curVol.usb) Icons.Rounded.Usb else Icons.Rounded.SdCard, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)) }
+                        Text(rootLabel, maxLines = 1)
+                    }
+                    var acc = curRoot
                     parts.forEach { part ->
                         acc = "$acc/$part"
                         val target = acc
@@ -1016,7 +1068,10 @@ private fun DetailsDialog(f: File, onDismiss: () -> Unit) {
         title = { Text(f.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                InfoRow(tr("Lokasi", "Location"), f.parent?.removePrefix(ROOT)?.ifEmpty { "/" } ?: "/")
+                InfoRow(tr("Lokasi", "Location"), f.parent?.let { par ->
+                    val v = Volumes.of(par, Volumes.list(LocalContext.current))
+                    (v?.label ?: "") + (if (v != null) par.removePrefix(v.path) else par).ifEmpty { "/" }
+                } ?: "/")
                 InfoRow(tr("Jenis", "Type"), if (f.isDirectory) tr("Folder", "Folder") else FileOpener.mimeOf(f.name))
                 InfoRow(tr("Ukuran", "Size"), stats?.bytes?.bytes() ?: tr("menghitung…", "calculating…"))
                 if (f.isDirectory) stats?.let { InfoRow(tr("Isi", "Contents"), tr("${it.files} file, ${it.folders} folder", "${it.files} files, ${it.folders} folders")) }
