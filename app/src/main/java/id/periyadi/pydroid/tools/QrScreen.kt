@@ -406,10 +406,11 @@ private fun connectWifi(ctx: Context, w: WifiParsedResult) {
 private fun ResultCard(s: Scan) {
     val ctx = LocalContext.current
     val parsed = remember(s) { runCatching { s.parsed }.getOrNull() }
+    val qris = remember(s) { runCatching { QrCore.parseQris(s.text) }.getOrNull() }
     var confirmUrl by remember { mutableStateOf<String?>(null) }
 
     SectionCard(
-        when (parsed) {
+        if (qris != null) (if (qris.isQris) "QRIS" else tr("Kode pembayaran", "Payment code")) else when (parsed) {
             is URIParsedResult -> tr("Tautan", "Link")
             is WifiParsedResult -> "Wi-Fi"
             is AddressBookParsedResult -> tr("Kontak", "Contact")
@@ -427,7 +428,7 @@ private fun ResultCard(s: Scan) {
         fun Actions(content: @Composable () -> Unit) =
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
-        when (parsed) {
+        if (qris != null) QrisBlock(qris, s.text) else when (parsed) {
             is URIParsedResult -> {
                 val url = parsed.uri
                 val chk = remember(url) { QrCore.checkUrl(url) }
@@ -565,6 +566,49 @@ private fun ResultCard(s: Scan) {
             },
             dismissButton = { TextButton(onClick = { confirmUrl = null }) { Text(tr("Batal", "Cancel")) } },
         )
+    }
+}
+
+@Composable
+private fun QrisBlock(q: QrCore.Qris, raw: String) {
+    val ctx = LocalContext.current
+    Text(q.merchant ?: tr("(nama penerima tidak tercantum)", "(no merchant name)"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    q.city?.let { InfoLine(tr("Kota", "City"), it + (q.postal?.let { p -> " $p" } ?: "")) }
+    q.nmid?.let { InfoLine("NMID", it) }
+    q.criteria?.let { InfoLine(tr("Jenis usaha", "Business"), it) }
+    if (q.providers.isNotEmpty()) InfoLine(tr("Penyedia", "Provider"), q.providers.joinToString())
+    InfoLine(tr("Nominal", "Amount"), q.amount ?: tr("Diisi saat membayar", "Entered when paying"))
+    InfoLine(tr("Jenis QR", "QR type"), if (q.dynamic) tr("Dinamis (sekali bayar)", "Dynamic (single payment)") else tr("Statis (bisa dipakai berulang)", "Static (reusable)"))
+    q.tip?.let { InfoLine("Tip", it) }
+    q.bill?.let { InfoLine(tr("No. tagihan", "Bill no."), it) }
+    when (q.crcOk) {
+        true -> Text(tr("✓ Kode utuh (checksum cocok)", "✓ Code intact (checksum OK)"), style = MaterialTheme.typography.bodySmall, color = id.periyadi.pydroid.ui.theme.Good)
+        false -> Row(verticalAlignment = Alignment.Top) {
+            Icon(Icons.Rounded.Warning, null, tint = Danger, modifier = Modifier.size(16.dp).padding(top = 2.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(tr("Checksum tidak cocok — kode rusak atau telah diubah. Jangan dipakai membayar.", "Checksum mismatch — code is damaged or altered. Don't pay with it."),
+                style = MaterialTheme.typography.bodySmall, color = Danger)
+        }
+        null -> Unit
+    }
+    Hint(tr("PY-Droid tidak memproses pembayaran. Untuk membayar, pindai dengan aplikasi e-wallet / m-banking, atau simpan gambar QR ini lalu pilih \"unggah QR dari galeri\" di aplikasi pembayaran. Pastikan nama penerima di aplikasi pembayaran sama dengan di atas.",
+        "PY-Droid does not process payments. To pay, scan with your e-wallet / banking app, or save this QR image and use \"upload QR from gallery\" in that app. Make sure the payee name there matches the one above."))
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = {
+            val ok = runCatching {
+                QrCore.saveToGallery(ctx, QrCore.generate(raw), "QRIS-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()))
+            }.getOrDefault(false)
+            Toast.makeText(ctx, if (ok) tr("Disimpan di Gambar/PY-Droid", "Saved to Pictures/PY-Droid") else tr("Gagal menyimpan", "Save failed"), Toast.LENGTH_SHORT).show()
+        }) { Icon(Icons.Rounded.Save, null); Spacer(Modifier.width(4.dp)); Text(tr("Simpan gambar QR", "Save QR image")) }
+        FilledTonalButton(onClick = {
+            runCatching {
+                val f = QrCore.shareFile(ctx, QrCore.generate(raw))
+                val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png")
+                    .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
+            }
+        }) { Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(4.dp)); Text(tr("Bagikan gambar", "Share image")) }
+        OutlinedButton(onClick = { copy(ctx, raw) }) { Text(tr("Salin kode", "Copy code")) }
     }
 }
 

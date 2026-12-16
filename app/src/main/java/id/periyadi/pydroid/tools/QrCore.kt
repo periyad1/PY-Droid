@@ -156,6 +156,110 @@ object QrCore {
         return UrlCheck(host, w, safeScheme)
     }
 
+    // ---------- QRIS / kode pembayaran EMVCo (merchant-presented) ----------
+    data class Qris(
+        val isQris: Boolean,
+        val merchant: String?,
+        val city: String?,
+        val postal: String?,
+        val nmid: String?,
+        val criteria: String?,
+        val providers: List<String>,
+        val amount: String?,
+        val dynamic: Boolean,
+        val crcOk: Boolean?,
+        val tip: String?,
+        val bill: String?,
+    )
+
+    private fun tlv(s: String): LinkedHashMap<String, String>? {
+        val m = LinkedHashMap<String, String>()
+        var i = 0
+        while (i < s.length) {
+            if (i + 4 > s.length) return null
+            val t = s.substring(i, i + 2)
+            val l = s.substring(i + 2, i + 4).toIntOrNull() ?: return null
+            if (i + 4 + l > s.length) return null
+            m[t] = s.substring(i + 4, i + 4 + l)
+            i += 4 + l
+        }
+        return m
+    }
+
+    /** CRC-16/CCITT-FALSE (poly 0x1021, awal 0xFFFF) — standar EMVCo tag 63. */
+    private fun crc16(s: String): String {
+        var c = 0xFFFF
+        for (b in s.toByteArray(Charsets.UTF_8)) {
+            c = c xor ((b.toInt() and 0xFF) shl 8)
+            repeat(8) { c = if (c and 0x8000 != 0) ((c shl 1) xor 0x1021) and 0xFFFF else (c shl 1) and 0xFFFF }
+        }
+        return "%04X".format(c)
+    }
+
+    private val providerNames = mapOf(
+        "ID.DANA.WWW" to "DANA", "ID.CO.QRIS.WWW" to "QRIS", "COM.GO-JEK.WWW" to "GoPay", "ID.CO.GOPAY.WWW" to "GoPay",
+        "ID.CO.SHOPEE.WWW" to "ShopeePay", "ID.LINKAJA.WWW" to "LinkAja", "ID.CO.TELKOMSEL.WWW" to "LinkAja",
+        "ID.OVO.WWW" to "OVO", "ID.CO.OVO.WWW" to "OVO", "ID.CO.BCA.WWW" to "BCA", "ID.CO.BANKMANDIRI.WWW" to "Mandiri",
+        "ID.CO.BNI.WWW" to "BNI", "ID.CO.BRI.WWW" to "BRI", "ID.CO.BANKBSI.WWW" to "BSI", "ID.CO.CIMBNIAGA.WWW" to "CIMB Niaga",
+        "ID.CO.BTN.WWW" to "BTN", "ID.CO.PERMATABANK.WWW" to "Permata", "ID.CO.BANKDKI.WWW" to "Bank DKI",
+    )
+
+    private fun provider(gui: String): String = providerNames[gui.uppercase()] ?: gui.uppercase()
+        .removePrefix("ID.").removePrefix("CO.").removePrefix("COM.").removeSuffix(".WWW")
+
+    /** null bila bukan kode pembayaran EMVCo. */
+    fun parseQris(raw: String): Qris? {
+        val s = raw.trim()
+        if (!s.startsWith("000201")) return null
+        val top = tlv(s) ?: return null
+        val providers = mutableListOf<String>()
+        var nmid: String? = null
+        var criteria: String? = null
+        var isQris = top["58"] == "ID"
+        for (id in 26..51) {
+            val sub = top[id.toString()]?.let { tlv(it) } ?: continue
+            val gui = sub["00"] ?: continue
+            if (gui.contains("QRIS", true)) {
+                isQris = true
+                nmid = sub["02"] ?: nmid
+            } else providers += provider(gui)
+            sub["03"]?.let { criteria = it }
+        }
+        val crcOk = top["63"]?.let { c -> if (c.length == 4 && s.endsWith(c)) crc16(s.dropLast(4)).equals(c, true) else false }
+        val tip = when (top["55"]) {
+            "01" -> tr("Pembayar boleh menambah tip", "Payer may add a tip")
+            "02" -> top["56"]?.let { tr("Biaya tetap $it", "Fixed fee $it") }
+            "03" -> top["57"]?.let { tr("Biaya $it%", "Fee $it%") }
+            else -> null
+        }
+        val extra = top["62"]?.let { tlv(it) }
+        return Qris(
+            isQris = isQris,
+            merchant = top["59"]?.trim(),
+            city = top["60"]?.trim(),
+            postal = top["61"],
+            nmid = nmid,
+            criteria = when (criteria?.uppercase()) {
+                "UMI" -> tr("Usaha mikro (UMI)", "Micro business (UMI)")
+                "UKE" -> tr("Usaha kecil (UKE)", "Small business (UKE)")
+                "UME" -> tr("Usaha menengah (UME)", "Medium business (UME)")
+                "UBE" -> tr("Usaha besar (UBE)", "Large business (UBE)")
+                "URE" -> tr("Reguler (URE)", "Regular (URE)")
+                else -> criteria
+            },
+            providers = providers.distinct(),
+            amount = top["54"]?.let { a ->
+                val v = a.toDoubleOrNull() ?: return@let a
+                if (top["53"] == "360" || top["53"] == null) "Rp" + java.text.NumberFormat.getNumberInstance(java.util.Locale("in", "ID")).format(v)
+                else a + " (" + (top["53"] ?: "") + ")"
+            },
+            dynamic = top["01"] == "12",
+            crcOk = crcOk,
+            tip = tip,
+            bill = extra?.get("01") ?: extra?.get("05"),
+        )
+    }
+
     fun formatName(f: BarcodeFormat): String = when (f) {
         BarcodeFormat.QR_CODE -> "QR Code"
         BarcodeFormat.DATA_MATRIX -> "Data Matrix"
