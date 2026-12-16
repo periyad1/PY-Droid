@@ -406,23 +406,27 @@ internal fun FileThumb(
     radius: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val isApk = path.substringAfterLast('.', "").equals("apk", ignoreCase = true)
     val bmp by produceState<ImageBitmap?>(null, path, px > 160) {
         if (cat == FileCategory.IMAGES || cat == FileCategory.VIDEO) {
             value = withContext(Dispatchers.IO) { FileOpener.thumbnail(path, cat, px)?.asImageBitmap() }
+        } else if (isApk) {
+            value = withContext(Dispatchers.IO) { apkIcon(ctx, path, px) }
         }
     }
     Box(
         modifier
             .clip(RoundedCornerShape(radius))
-            .background(catColors.getValue(cat).copy(alpha = 0.18f)),
+            .background(if (bmp != null && isApk) Color.Transparent else fileType(path).color.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
         val b = bmp
         if (b != null) {
-            Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Image(b, null, if (isApk) Modifier.fillMaxSize(0.82f) else Modifier.fillMaxSize(), contentScale = if (isApk) ContentScale.Fit else ContentScale.Crop)
             if (cat == FileCategory.VIDEO) Icon(Icons.Rounded.PlayCircle, null, tint = Color.White, modifier = Modifier.size((size * 0.4f).coerceIn(16.dp, 48.dp)))
         } else {
-            Icon(catIcon(cat), null, tint = catColors.getValue(cat), modifier = Modifier.size((size * 0.5f).coerceIn(18.dp, 64.dp)))
+            FileTypeGlyph(path.substringAfterLast('/'), size, Modifier.fillMaxSize(), radius, background = false)
         }
     }
 }
@@ -436,3 +440,17 @@ internal fun catIcon(c: FileCategory) = when (c) {
     FileCategory.ARCHIVES -> Icons.Rounded.FolderZip
     FileCategory.OTHER -> Icons.AutoMirrored.Rounded.InsertDriveFile
 }
+
+/** Ikon aplikasi dari dalam file APK (tanpa memasangnya). */
+internal fun apkIcon(ctx: android.content.Context, path: String, px: Int): ImageBitmap? = runCatching {
+    val pm = ctx.packageManager
+    val info = pm.getPackageArchiveInfo(path, 0) ?: return null
+    val ai = info.applicationInfo ?: return null
+    ai.sourceDir = path; ai.publicSourceDir = path
+    val d = ai.loadIcon(pm)
+    val s = px.coerceIn(48, 256)
+    val bmp = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    d.setBounds(0, 0, s, s); d.draw(c)
+    bmp.asImageBitmap()
+}.getOrNull()

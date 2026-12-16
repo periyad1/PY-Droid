@@ -883,17 +883,12 @@ private fun CloudRow(n: CloudNode, selected: Boolean, selecting: Boolean, onClic
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selecting) Checkbox(selected, { onClick() })
-        Box(
-            Modifier.size(42.dp).clip(RoundedCornerShape(8.dp)).background(
-                if (n.isDir) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else catColors.getValue(cat).copy(alpha = 0.18f),
-            ),
+        if (n.isDir) Box(
+            Modifier.size(42.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                if (n.isDir) Icons.Rounded.Folder else catIcon(cat), null,
-                tint = if (n.isDir) MaterialTheme.colorScheme.primary else catColors.getValue(cat),
-            )
-        }
+            Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary)
+        } else FileTypeGlyph(n.name, 42.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(n.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -989,9 +984,7 @@ private fun FmRow(
         } else if (thumbs && !compact) {
             FileThumb(f.absolutePath, cat, size = box)
         } else {
-            Box(Modifier.size(box), contentAlignment = Alignment.Center) {
-                Icon(catIcon(cat), null, tint = catColors.getValue(cat), modifier = Modifier.size((box * 0.6f).coerceIn(16.dp, 48.dp)))
-            }
+            FileTypeGlyph(f.name, box, radius = if (compact) 6.dp else 8.dp)
         }
         Spacer(Modifier.width(10.dp))
         val nameColor = if (f.name.startsWith(".")) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
@@ -1032,10 +1025,7 @@ private fun FmTile(
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size((size * 0.45f).coerceIn(20.dp, 72.dp))) }
                 thumbs -> FileThumb(f.absolutePath, cat, size = size, modifier = boxMod, radius = 10.dp)
-                else -> Box(
-                    boxMod.clip(RoundedCornerShape(10.dp)).background(catColors.getValue(cat).copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(catIcon(cat), null, tint = catColors.getValue(cat), modifier = Modifier.size((size * 0.45f).coerceIn(20.dp, 72.dp))) }
+                else -> FileTypeGlyph(f.name, size, boxMod, radius = 10.dp)
             }
             if (selecting) Icon(
                 if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
