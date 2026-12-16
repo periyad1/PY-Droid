@@ -333,7 +333,7 @@ private fun Tiles(s: Snapshot, cpuHist: List<Float>) {
             Tile(
                 "CPU", s.cpuLoad?.let { "${(it * 100).roundToInt()}" } ?: "–", "%",
                 "${s.cores.size} ${tr("inti", "cores")} · ${ghz(s.cores.mapNotNull { it.curKHz }.maxOrNull())}",
-                Modifier.weight(1f), { Nav.tab.value = 2 },
+                Modifier.weight(1f), { Nav.monitorNet.value = false; Nav.tab.value = 2 },
             ) { Sparkline(cpuHist.takeLast(40), MaterialTheme.colorScheme.primary, Modifier.fillMaxSize(), max = 1f) }
             Tile(
                 "RAM", s.ramAvail.bytes().substringBefore(' '), s.ramAvail.bytes().substringAfter(' ') + tr(" bebas", " free"),

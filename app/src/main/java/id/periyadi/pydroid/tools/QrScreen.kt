@@ -188,6 +188,8 @@ private fun ScanTab() {
 
     var scan by remember { mutableStateOf<Scan?>(null) }
     val gate = remember { AtomicBoolean(false) } // true = hasil sudah ada, analisis berhenti
+    // Setelah "pindai lagi", kode yang sama diabaikan sebentar agar tidak langsung terbaca ulang (tampak macet).
+    val repeat = remember { RepeatGuard() }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var torch by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(0f) }
@@ -206,7 +208,7 @@ private fun ScanTab() {
             val r = withContext(Dispatchers.Default) { runCatching { QrCore.decodeImage(ctx, uri) }.getOrNull() }
             busyImg = false
             if (r == null) Toast.makeText(ctx, tr("Tidak ada QR/barcode yang terbaca di gambar ini", "No QR/barcode found in this image"), Toast.LENGTH_LONG).show()
-            else { gate.set(true); deliver(Scan(r.text, r.barcodeFormat)) }
+            else { gate.set(true); repeat.last = r.text; deliver(Scan(r.text, r.barcodeFormat)) }
         }
     }
 
@@ -221,7 +223,7 @@ private fun ScanTab() {
                 contentAlignment = Alignment.Center,
             ) {
                 if (camOk) {
-                    CameraScanner(gate, onCamera = { camera = it }) { r -> deliver(r) }
+                    CameraScanner(gate, repeat, onCamera = { camera = it }) { r -> deliver(r) }
                     ScanFrame(active = scan == null)
                     Row(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                         if (camera?.cameraInfo?.hasFlashUnit() == true) IconButton(onClick = {
@@ -229,7 +231,7 @@ private fun ScanTab() {
                         }) { Icon(if (torch) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, tr("Senter", "Torch"), tint = Color.White) }
                     }
                     if (scan != null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable {
-                        scan = null; gate.set(false)
+                        scan = null; repeat.resumedAt = android.os.SystemClock.elapsedRealtime(); gate.set(false)
                     }, contentAlignment = Alignment.Center) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Refresh, null, tint = Color.White)
@@ -293,7 +295,7 @@ private fun ScanFrame(active: Boolean) {
 }
 
 @Composable
-private fun CameraScanner(gate: AtomicBoolean, onCamera: (Camera?) -> Unit, onResult: (Scan) -> Unit) {
+private fun CameraScanner(gate: AtomicBoolean, repeat: RepeatGuard, onCamera: (Camera?) -> Unit, onResult: (Scan) -> Unit) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val cb by rememberUpdatedState(onResult)
@@ -332,7 +334,10 @@ private fun CameraScanner(gate: AtomicBoolean, onCamera: (Camera?) -> Unit, onRe
                         val buf = pl.buffer
                         val data = ByteArray(buf.remaining()).also { buf.get(it) }
                         val r = QrCore.decodeFrame(reader, data, img.width, img.height, pl.rowStride, n++ % 3)
-                        if (r != null && !r.text.isNullOrBlank() && gate.compareAndSet(false, true)) {
+                        val again = r != null && r.text == repeat.last &&
+                            android.os.SystemClock.elapsedRealtime() - repeat.resumedAt < 2_500
+                        if (r != null && !r.text.isNullOrBlank() && !again && gate.compareAndSet(false, true)) {
+                            repeat.last = r.text
                             val s = Scan(r.text, r.barcodeFormat)
                             main.post { cb(s) }
                         }
@@ -767,4 +772,10 @@ private fun HistoryTab() {
         confirmButton = { TextButton(onClick = { QrHistory.clear(ctx); askClear = false }) { Text(tr("Hapus", "Delete"), color = Danger) } },
         dismissButton = { TextButton(onClick = { askClear = false }) { Text(tr("Batal", "Cancel")) } },
     )
+}
+
+/** Mencegah kode yang sama terbaca ulang seketika setelah "pindai lagi". */
+private class RepeatGuard {
+    @Volatile var last: String? = null
+    @Volatile var resumedAt: Long = 0L
 }
