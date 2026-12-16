@@ -475,7 +475,7 @@ private fun ResultCard(s: Scan) {
                 parsed.title?.let { InfoLine(tr("Jabatan", "Title"), it) }
                 parsed.phoneNumbers?.forEach { InfoLine(tr("Telepon", "Phone"), it) }
                 parsed.emails?.forEach { InfoLine("Email", it) }
-                parsed.urls?.forEach { InfoLine("Web", it) }
+                parsed.getURLs()?.forEach { InfoLine("Web", it) }
                 parsed.addresses?.forEach { InfoLine(tr("Alamat", "Address"), it) }
                 Actions {
                     Button(onClick = {
