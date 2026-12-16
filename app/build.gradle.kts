@@ -61,6 +61,9 @@ android {
     }
 }
 
+// auto-value-annotations (ditarik CameraX) hanya anotasi saat kompilasi; gagal diunduh di CI → dikecualikan.
+configurations.all { exclude(group = "com.google.auto.value", module = "auto-value-annotations") }
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)

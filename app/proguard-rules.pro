@@ -18,3 +18,6 @@
 -dontwarn com.google.api.client.**
 -dontwarn org.joda.time.**
 -dontwarn com.google.crypto.tink.**
+
+# Anotasi AutoValue dari CameraX (tidak disertakan)
+-dontwarn com.google.auto.value.**
