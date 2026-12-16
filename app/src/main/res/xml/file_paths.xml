@@ -6,4 +6,6 @@
     <root-path name="media_rw" path="mnt/media_rw/" />
     <!-- Salinan sementara PY-Hide (dihapus saat brankas dikunci) -->
     <cache-path name="pyhide" path="pyhide/" />
+    <!-- Gambar QR yang dibagikan -->
+    <cache-path name="qr" path="qr/" />
 </paths>

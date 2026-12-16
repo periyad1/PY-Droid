@@ -50,6 +50,7 @@ data class Prefs(
     val fmInternalViewer: Boolean = true,
     val widgetLive: Boolean = false,
     val widgetLiveSec: Int = 3,
+    val qrSaveHistory: Boolean = true,
     val fmView: FmView = FmView.LIST,
     /** Ukuran thumbnail (dp) — arti tergantung mode: ikon daftar, ubin grid, atau kotak galeri. */
     val fmThumbSize: Int = 48,
@@ -92,6 +93,7 @@ object AppSettings {
             fmInternalViewer = sp.getBoolean("fmInternalViewer", true),
             widgetLive = sp.getBoolean("widgetLive", false),
             widgetLiveSec = sp.getInt("widgetLiveSec", 3),
+            qrSaveHistory = sp.getBoolean("qrSaveHistory", true),
             fmView = enumOr(sp.getString("fmView", null), FmView.LIST),
             fmThumbSize = sp.getInt("fmThumbSize", 48),
             batteryGuard = sp.getBoolean("batteryGuard", false),
@@ -131,6 +133,7 @@ object AppSettings {
                 .putBoolean("fmInternalViewer", p.fmInternalViewer)
                 .putBoolean("widgetLive", p.widgetLive)
                 .putInt("widgetLiveSec", p.widgetLiveSec)
+                .putBoolean("qrSaveHistory", p.qrSaveHistory)
                 .putString("fmView", p.fmView.name)
                 .putInt("fmThumbSize", p.fmThumbSize)
                 .putBoolean("batteryGuard", p.batteryGuard)

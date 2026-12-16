@@ -216,7 +216,7 @@ private fun StorageCard(v: Volumes.Vol, onClick: () -> Unit, onClean: (() -> Uni
             val frac = s?.let { if (it.first > 0) used.toFloat() / it.first else 0f } ?: 0f
             LinearProgressIndicator(
                 progress = { frac }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                color = when { frac >= 0.9f -> Color(0xFFFF6B6B); frac >= 0.75f -> Color(0xFFFFB74D); else -> MaterialTheme.colorScheme.primary },
+                color = when { frac >= 0.9f -> id.periyadi.pydroid.ui.theme.Danger; frac >= 0.75f -> id.periyadi.pydroid.ui.theme.Warn; else -> id.periyadi.pydroid.ui.theme.Good },
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
             Text(

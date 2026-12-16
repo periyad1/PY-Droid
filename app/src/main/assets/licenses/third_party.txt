@@ -13,6 +13,8 @@ PY-Droid uses the following open-source components.
 • Google Tink (kriptografi PY-Hide) — © Google LLC — Apache License 2.0
 • AndroidX Media3 (ExoPlayer, pemutar video) — © The Android Open Source Project — Apache License 2.0
 • AndroidX Biometric — © The Android Open Source Project — Apache License 2.0
+• AndroidX CameraX (kamera Pemindai QR) — © The Android Open Source Project — Apache License 2.0
+• ZXing "Zebra Crossing" (baca & buat QR/barcode) — © ZXing authors — Apache License 2.0
 • SLF4J API — © QOS.ch — MIT License
 • Space Grotesk (huruf tampilan) — © The Space Grotesk Project Authors — SIL Open Font License 1.1
 

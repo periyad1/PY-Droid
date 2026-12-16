@@ -85,4 +85,9 @@ dependencies {
     // Penampil video bawaan
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    // Pemindai QR: kamera (CameraX) + dekode/pembuat kode (ZXing), semuanya offline
+    implementation("androidx.camera:camera-camera2:1.4.1")
+    implementation("androidx.camera:camera-lifecycle:1.4.1")
+    implementation("androidx.camera:camera-view:1.4.1")
+    implementation("com.google.zxing:core:3.5.3")
 }

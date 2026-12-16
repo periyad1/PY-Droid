@@ -83,12 +83,7 @@ fun DashboardScreen() {
                     val b = s.battery
                     RingGauge(
                         b.levelPct / 100f, tr("Baterai", "Battery"), "${b.levelPct}%",
-                        when {
-                            b.charging -> Good
-                            b.levelPct <= 15 -> Danger
-                            b.levelPct <= 30 -> Warn
-                            else -> Accent
-                        },
+                        id.periyadi.pydroid.ui.theme.batteryColor(b.levelPct, b.charging),
                     )
                 }
             }

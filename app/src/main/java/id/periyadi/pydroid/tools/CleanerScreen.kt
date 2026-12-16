@@ -189,7 +189,7 @@ fun CleanerScreen() {
                     title = tr("bebas", "free"),
                     line = tr("dari ${st.totalBytes.bytes()} · ${(usedF * 100).toInt()}% terpakai", "of ${st.totalBytes.bytes()} · ${(usedF * 100).toInt()}% used"),
                     progress = usedF,
-                    color = if (usedF > 0.9f) Danger else if (usedF > 0.8f) Warn else MaterialTheme.colorScheme.primary,
+                    color = if (usedF > 0.9f) Danger else if (usedF > 0.8f) Warn else id.periyadi.pydroid.ui.theme.Good,
                 )
             }
             if (r != null) item {

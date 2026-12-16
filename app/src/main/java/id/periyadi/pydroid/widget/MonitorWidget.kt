@@ -107,11 +107,11 @@ object WidgetUpdater {
     private fun color(f: Float): Int = when {
         f >= 0.85f -> Color.parseColor("#FF6B6B")
         f >= 0.65f -> Color.parseColor("#FFB454")
-        else -> Color.parseColor("#2EC4B6")
+        else -> Color.parseColor("#7BD88F")
     }
 
     private fun batColor(level: Int, charging: Boolean) =
-        Color.parseColor(if (charging) "#7BD88F" else if (level <= 15) "#FF6B6B" else if (level <= 30) "#FFB454" else "#2EC4B6")
+        Color.parseColor(if (charging) "#7BD88F" else if (level <= 15) "#FF6B6B" else if (level <= 30) "#FFB454" else "#7BD88F")
 
     private fun tempColor(c: Float) = Color.parseColor(if (c >= 42f) "#FF6B6B" else if (c >= 38f) "#FFB454" else "#F2F4F7")
 

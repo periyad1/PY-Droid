@@ -148,6 +148,7 @@ enum class Tool(private val idL: String, private val enL: String) {
     RAM("RAM & Aplikasi Aktif", "RAM & Active Apps"),
     PYHIDE("PY-Hide", "PY-Hide"),
     THERMAL("Penjaga Suhu", "Thermal Guard"),
+    QR("Pemindai & Pembuat QR", "QR Scanner & Maker"),
     SETTINGS("Pengaturan", "Settings"),
     ABOUT("Tentang PY-Droid", "About PY-Droid");
 
@@ -328,6 +329,7 @@ fun AppRoot() {
                 Tool.RAM -> RamScreen()
                 Tool.PYHIDE -> id.periyadi.pydroid.hide.PyHideScreen()
                 Tool.THERMAL -> id.periyadi.pydroid.thermal.ThermalScreen()
+                Tool.QR -> id.periyadi.pydroid.tools.QrScreen()
                 Tool.SETTINGS -> SettingsScreen()
                 Tool.ABOUT -> AboutScreen()
                 null -> when (tab) {

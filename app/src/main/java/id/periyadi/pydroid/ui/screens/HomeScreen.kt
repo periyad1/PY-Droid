@@ -123,7 +123,7 @@ private fun health(s: Snapshot, issues: Int): Health {
     val temp = if (b.tempC >= 39) tr("Suhu agak tinggi", "Running warm") else tr("Suhu normal", "Temperature normal")
     val ram = if (ramAvail < 0.15f) tr("RAM menipis", "RAM is low") else tr("RAM aman", "RAM is fine")
     val more = if (issues > 0) tr(" $issues hal bisa dirapikan.", " $issues things to tidy up.") else tr(" Tidak ada yang perlu ditindak.", " Nothing to fix.")
-    return Health(sc, title, "$temp, ${ram.replaceFirstChar { it.lowercase() }}.$more")
+    return Health(sc, title, "$temp, $ram.$more")
 }
 
 private data class Suggestion(val icon: ImageVector, val color: Color, val title: String, val sub: String, val action: String, val tool: Tool)
@@ -276,7 +276,7 @@ private fun Panel(modifier: Modifier = Modifier, radius: Int = 24, content: @Com
 private fun HealthHero(h: Health) {
     val track = MaterialTheme.colorScheme.surfaceVariant
     val color = when {
-        h.score >= 85 -> MaterialTheme.colorScheme.primary
+        h.score >= 85 -> Good
         h.score >= 65 -> Warn
         else -> Danger
     }
@@ -346,7 +346,7 @@ private fun Tiles(s: Snapshot, cpuHist: List<Float>) {
                 tr("Baterai", "Battery"), "${b.levelPct}", "%",
                 "${f1(b.tempC)} °C" + (b.healthPct?.let { tr(" · sehat $it%", " · health $it%") } ?: ""),
                 Modifier.weight(1f), { go(Tool.BATTERY) },
-            ) { UsageBar(b.levelPct / 100f, if (b.charging) Good else if (b.levelPct <= 15) Danger else MaterialTheme.colorScheme.primary) }
+            ) { UsageBar(b.levelPct / 100f, id.periyadi.pydroid.ui.theme.batteryColor(b.levelPct, b.charging)) }
             Tile(
                 tr("Penyimpanan", "Storage"), s.storageFree.bytes().substringBefore(' '), s.storageFree.bytes().substringAfter(' ') + tr(" bebas", " free"),
                 tr("${(s.storageTotal - s.storageFree).bytes()} dari ${s.storageTotal.bytes()}", "${(s.storageTotal - s.storageFree).bytes()} of ${s.storageTotal.bytes()}"),

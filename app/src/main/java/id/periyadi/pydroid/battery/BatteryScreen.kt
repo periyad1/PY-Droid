@@ -133,7 +133,7 @@ fun BatteryScreen() {
                 }
                 DetailHero(
                     value = "${b.levelPct}", unit = "%", title = title, line = line,
-                    color = if (b.charging) Good else if (b.levelPct <= 15) androidx.compose.ui.graphics.Color(0xFFFF6B6B) else MaterialTheme.colorScheme.primary,
+                    color = id.periyadi.pydroid.ui.theme.batteryColor(b.levelPct, b.charging),
                     progress = b.levelPct / 100f,
                     marker = if (p.chargeLimit < 100) p.chargeLimit / 100f else null,
                     scaleLabels = Triple("0%", if (p.chargeLimit < 100) tr("batas isi ${p.chargeLimit}%", "charge limit ${p.chargeLimit}%") else "", "100%"),

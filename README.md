@@ -15,7 +15,7 @@
 
 ---
 
-Satu aplikasi ringan (±3 MB) yang menggantikan beberapa aplikasi sekaligus: info perangkat, pemantau baterai, pembersih, file manager, Wi-Fi analyzer, pemindai jaringan, dan speed test. Semua data tetap di HP Anda. Bagian dari keluarga aplikasi PY (PY-Sys, PY-Surf).
+Satu aplikasi ringan (±3 MB) yang menggantikan beberapa aplikasi sekaligus: info perangkat, pemantau baterai, pembersih, file manager, Wi-Fi analyzer, pemindai jaringan, speed test, dan pemindai QR. Semua data tetap di HP Anda. Bagian dari keluarga aplikasi PY (PY-Sys, PY-Surf).
 
 ## Fitur
 
@@ -33,6 +33,7 @@ Satu aplikasi ringan (±3 MB) yang menggantikan beberapa aplikasi sekaligus: inf
 - **Pembersih** — file besar, duplikat, unduhan lama, APK sisa. Selalu dengan konfirmasi.
 - **Manajer aplikasi** dan **audit izin** — siapa memakai izin berisiko.
 - **Jaringan** — speed test, ping & DNS, Wi-Fi analyzer, pemindai perangkat di jaringan lokal.
+- **Pemindai QR** — pindai QR/barcode dari kamera atau gambar, cek keamanan tautan sebelum dibuka, sambung Wi-Fi dari QR, simpan kontak, dan **buat QR** (teks, tautan, Wi-Fi). Semua offline.
 
 ## Pasang
 

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -115,6 +116,11 @@ private fun groups(overlayOn: Boolean): List<ToolGroup> {
                 ToolItem("WIFI", Icons.Rounded.WifiFind, "Wi-Fi Analyzer", tr("Kanal & sinyal sekitar", "Nearby channels & signal"), Accent2, Tool.WIFI),
                 ToolItem("LAN", Icons.Rounded.Lan, tr("Pemindai jaringan", "Network scanner"), tr("Siapa di Wi-Fi Anda", "Who is on your Wi-Fi"), Accent2, Tool.LAN),
                 ToolItem("PING", Icons.Rounded.Router, "Ping & DNS", tr("Latensi ke host", "Latency to a host"), Accent2, Tool.PING),
+            ),
+        ),
+        ToolGroup(
+            tr("Utilitas", "Utilities"), listOf(
+                ToolItem("QR", Icons.Rounded.QrCodeScanner, tr("Pemindai QR", "QR scanner"), tr("Pindai, cek tautan, buat QR Wi-Fi", "Scan, check links, make Wi-Fi QR"), Accent2, Tool.QR),
             ),
         ),
         ToolGroup(

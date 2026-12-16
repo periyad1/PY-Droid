@@ -146,8 +146,19 @@ fun PYTheme(p: Prefs, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, typography = PYType, shapes = PYShapes, content = content)
 }
 
+/**
+ * Warna status pemantauan — TETAP, tidak mengikuti tema:
+ * hijau = aman, oranye = waspada, merah = bahaya.
+ */
 fun levelColor(f: Float): Color = when {
     f >= 0.85f -> Danger
     f >= 0.65f -> Warn
-    else -> Accent
+    else -> Good
+}
+
+fun batteryColor(level: Int, charging: Boolean): Color = when {
+    charging -> Good
+    level <= 15 -> Danger
+    level <= 30 -> Warn
+    else -> Good
 }

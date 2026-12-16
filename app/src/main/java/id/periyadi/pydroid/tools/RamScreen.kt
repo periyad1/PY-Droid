@@ -97,7 +97,7 @@ fun RamScreen() {
                 title = tr("tersedia", "available"),
                 line = tr("dari ${total.bytes()} · termasuk cache", "of ${total.bytes()} · incl. cache"),
                 progress = 1f - avail.toFloat() / total,
-                color = if (avail.toFloat() / total < 0.12f) androidx.compose.ui.graphics.Color(0xFFFF6B6B) else MaterialTheme.colorScheme.primary,
+                color = (avail.toFloat() / total).let { f -> if (f < 0.12f) id.periyadi.pydroid.ui.theme.Danger else if (f < 0.25f) id.periyadi.pydroid.ui.theme.Warn else id.periyadi.pydroid.ui.theme.Good },
             )
         }
         apps?.let { list ->
