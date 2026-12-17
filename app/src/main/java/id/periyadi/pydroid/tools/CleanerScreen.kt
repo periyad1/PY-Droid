@@ -32,6 +32,10 @@ import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -142,6 +146,81 @@ fun CleanerScreen() {
     var confirm by remember { mutableStateOf(false) }
     var cacheSize by remember { mutableLongStateOf(Cleaner.dirSize(ctx.cacheDir)) }
     var deleteTick by remember { mutableIntStateOf(0) }
+    val prefs by id.periyadi.pydroid.data.AppSettings.prefs.collectAsStateWithLifecycle()
+    // Menu tekan-lama, penampil foto/video, dan dialog aksi satu file
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var viewer by remember { mutableStateOf<Pair<List<java.io.File>, Int>?>(null) }
+    var single by remember { mutableStateOf<String?>(null) }
+    var renameOf by remember { mutableStateOf<String?>(null) }
+    var detailsOf by remember { mutableStateOf<String?>(null) }
+    fun toast(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_SHORT).show()
+
+    fun openFile(path: String, siblings: List<FEntry>) {
+        val f = java.io.File(path)
+        if (!f.exists()) { toast(tr("File sudah tidak ada", "File no longer exists")); Cleaner.forget(listOf(path)); return }
+        if (prefs.fmInternalViewer && isViewable(f)) {
+            val media = siblings.map { java.io.File(it.path) }.filter { isViewable(it) && it.exists() }
+            viewer = media to media.indexOfFirst { it.absolutePath == f.absolutePath }.coerceAtLeast(0)
+        } else FileOpener.open(ctx, path)
+    }
+
+    fun action(e: FEntry, act: String, siblings: List<FEntry>, group: List<FEntry>?) {
+        val path = e.path
+        when (act) {
+            "open" -> openFile(path, siblings)
+            "openwith" -> FileOpener.openExternal(ctx, path)
+            "keep" -> group?.let { g ->
+                selected = selected - path + g.filter { it.path != path }.map { it.path }
+                toast(tr("File ini dipertahankan; ${g.size - 1} salinan lain dipilih untuk dihapus", "Keeping this file; ${g.size - 1} other copies selected for deletion"))
+            }
+            "mark" -> selected = if (path in selected) selected - path else selected + path
+            "folder" -> {
+                FileOps.openAt.value = java.io.File(path).parent
+                id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.FILES
+            }
+            "copy", "move" -> {
+                FileOps.clip.value = FileClip(if (act == "copy") ClipMode.COPY else ClipMode.MOVE, listOf(path))
+                toast(tr("Buka folder tujuan, lalu ketuk Tempel", "Open the destination folder, then tap Paste"))
+                FileOps.openAt.value = java.io.File(path).parent
+                id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.FILES
+            }
+            "rename" -> renameOf = path
+            "share" -> runCatching { FileOps.share(ctx, listOf(path)) }
+            "hide" -> {
+                id.periyadi.pydroid.hide.Vault.pendingAdd.value = listOf(path)
+                selected = selected - path
+                id.periyadi.pydroid.Nav.request.value = id.periyadi.pydroid.Tool.PYHIDE
+            }
+            "details" -> detailsOf = path
+            "delete" -> single = path
+        }
+    }
+
+    @Composable
+    fun Item(e: FEntry, siblings: List<FEntry>, group: List<FEntry>?) {
+        Box {
+            FileRow(
+                e, e.path in selected,
+                onToggle = { on -> selected = if (on) selected + e.path else selected - e.path },
+                onOpen = { openFile(e.path, siblings) },
+                onLong = { menuFor = e.path },
+            )
+            if (menuFor == e.path) Box {
+                val isSel = e.path in selected
+                FileMenu(
+                    java.io.File(e.path),
+                    onDismiss = { menuFor = null },
+                    only = setOf("copy", "move", "rename", "share", "hide", "details", "delete"),
+                    extra = buildList {
+                        if (group != null) add(Triple("keep", Icons.Rounded.Verified, tr("Pertahankan ini (pilih salinan lain)", "Keep this (select other copies)")))
+                        add(Triple("mark", if (isSel) Icons.Rounded.CheckBoxOutlineBlank else Icons.Rounded.CheckBox,
+                            if (isSel) tr("Batal pilih", "Unselect") else tr("Pilih untuk dihapus", "Select for deletion")))
+                        add(Triple("folder", Icons.Rounded.FolderOpen, tr("Tampilkan di folder", "Show in folder")))
+                    },
+                ) { act -> menuFor = null; action(e, act, siblings, group) }
+            }
+        }
+    }
 
     val st = remember(deleteTick, result) { StatFs(Environment.getDataDirectory().path) }
 
@@ -263,8 +342,8 @@ fun CleanerScreen() {
                     }
                 }
                 item {
-                    Hint(tr("Ketuk file untuk membukanya dengan aplikasi yang sesuai. Centang kotak untuk memilih yang akan dihapus.",
-                        "Tap a file to open it in the matching app. Tick the box to select it for deletion."))
+                    Hint(tr("Ketuk file untuk membuka (foto & video langsung di PY-Droid). Tekan lama untuk menu aksi: Buka dengan, Pertahankan ini, Tampilkan di folder, Salin, Pindahkan, dll. Centang kotak untuk memilih yang akan dihapus.",
+                        "Tap a file to open it (photos & videos open in PY-Droid). Long-press for actions: Open with, Keep this, Show in folder, Copy, Move, etc. Tick the box to select it for deletion."))
                 }
                 item {
                     Hint(
@@ -292,9 +371,7 @@ fun CleanerScreen() {
                                 modifier = Modifier.padding(top = 6.dp),
                             )
                         }
-                        itemsIndexed(g, key = { i, _ -> "d$gi-$i" }) { _, e ->
-                            FileRow(e, e.path in selected) { on -> selected = if (on) selected + e.path else selected - e.path }
-                        }
+                        itemsIndexed(g, key = { i, _ -> "d$gi-$i" }) { _, e -> Item(e, g, g) }
                     }
                     CTab.EMPTY -> itemsIndexed(r.emptyDirs, key = { i, _ -> "e$i" }) { _, p ->
                         val on = p in selected
@@ -314,9 +391,7 @@ fun CleanerScreen() {
                             CTab.APK -> r.apks
                             else -> emptyList()
                         }
-                        itemsIndexed(files, key = { i, _ -> "${curTab.name}$i" }) { _, e ->
-                            FileRow(e, e.path in selected) { on -> selected = if (on) selected + e.path else selected - e.path }
-                        }
+                        itemsIndexed(files, key = { i, _ -> "${curTab.name}$i" }) { _, e -> Item(e, files, null) }
                     }
                 }
             }
@@ -338,11 +413,59 @@ fun CleanerScreen() {
         }
     }
 
+    viewer?.let { (items, start) -> MediaViewer(items, start) { viewer = null } }
+
+    single?.let { path ->
+        val f = java.io.File(path)
+        AlertDialog(
+            onDismissRequest = { single = null },
+            title = { Text(tr("Hapus file ini?", "Delete this file?")) },
+            text = { Text(tr("${f.name}\n${f.length().bytes()} akan dibebaskan. Tidak masuk ke Sampah dan tidak bisa dikembalikan.",
+                "${f.name}\n${f.length().bytes()} will be freed. It does not go to the Recycle bin and cannot be restored.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    single = null
+                    scope.launch {
+                        val (n, freed) = withContext(Dispatchers.IO) { Cleaner.delete(ctx, setOf(path)) }
+                        selected = selected - path
+                        deleteTick++
+                        toast(if (n > 0) tr("Dihapus · ${freed.bytes()} dibebaskan", "Deleted · ${freed.bytes()} freed") else tr("Gagal menghapus", "Delete failed"))
+                    }
+                }) { Text(tr("Hapus permanen", "Delete permanently"), color = Danger) }
+            },
+            dismissButton = { TextButton(onClick = { single = null }) { Text(tr("Batal", "Cancel")) } },
+        )
+    }
+
+    renameOf?.let { path ->
+        val f = java.io.File(path)
+        NameDialog(tr("Ganti nama", "Rename"), f.name, onDismiss = { renameOf = null }) { name ->
+            renameOf = null
+            if (FileOps.rename(ctx, f, name)) {
+                val np = java.io.File(f.parentFile, name).absolutePath
+                Cleaner.renamed(path, np)
+                if (path in selected) selected = selected - path + np
+            } else toast(tr("Nama tidak valid atau sudah dipakai", "Invalid name or already exists"))
+        }
+    }
+
+    detailsOf?.let { path -> DetailsDialog(java.io.File(path)) { detailsOf = null } }
+
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text(tr("Hapus ${selected.size} item?", "Delete ${selected.size} items?")) },
-            text = { Text(tr("${if (selBytes > 0) selBytes.bytes() + " akan dibebaskan. " else ""}File yang dihapus tidak masuk ke Sampah dan tidak bisa dikembalikan.", "${if (selBytes > 0) selBytes.bytes() + " will be freed. " else ""}Deleted files do not go to the Recycle bin and cannot be restored.")) },
+            text = {
+                val whole = r?.duplicates.orEmpty().count { g -> g.all { it.path in selected } }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("${if (selBytes > 0) selBytes.bytes() + " akan dibebaskan. " else ""}File yang dihapus tidak masuk ke Sampah dan tidak bisa dikembalikan.", "${if (selBytes > 0) selBytes.bytes() + " will be freed. " else ""}Deleted files do not go to the Recycle bin and cannot be restored."))
+                    if (whole > 0) Text(
+                        tr("Perhatian: di $whole grup duplikat SEMUA salinan dipilih — tidak ada yang tersisa. Batalkan lalu pakai \"Pertahankan ini\" bila ingin menyisakan satu.",
+                            "Warning: in $whole duplicate group(s) ALL copies are selected — none will remain. Cancel and use \"Keep this\" to keep one."),
+                        color = Danger, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
@@ -360,9 +483,9 @@ fun CleanerScreen() {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun FileRow(e: FEntry, checked: Boolean, onToggle: (Boolean) -> Unit) {
-    val ctx = LocalContext.current
+private fun FileRow(e: FEntry, checked: Boolean, onToggle: (Boolean) -> Unit, onOpen: () -> Unit, onLong: () -> Unit) {
     val cat = remember(e.path) { FileCategory.of(e.name) }
     Row(
         Modifier
@@ -375,7 +498,7 @@ private fun FileRow(e: FEntry, checked: Boolean, onToggle: (Boolean) -> Unit) {
         Row(
             Modifier
                 .weight(1f)
-                .clickable { FileOpener.open(ctx, e.path) }
+                .combinedClickable(onClick = onOpen, onLongClick = onLong)
                 .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

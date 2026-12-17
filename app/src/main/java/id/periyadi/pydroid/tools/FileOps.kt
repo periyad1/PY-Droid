@@ -25,6 +25,8 @@ data class OpProgress(val label: String, val done: Int, val total: Int, val curr
 /** Operasi file untuk File Manager: daftar, salin/pindah/tempel, hapus, ganti nama, folder baru, bagikan. */
 object FileOps {
     val clip = MutableStateFlow<FileClip?>(null)
+    /** Minta File Manager membuka folder ini (mis. "Tampilkan di folder" dari Pembersih). */
+    val openAt = MutableStateFlow<String?>(null)
     val progress = MutableStateFlow<OpProgress?>(null)
 
     fun list(dir: File, p: Prefs): List<File> {

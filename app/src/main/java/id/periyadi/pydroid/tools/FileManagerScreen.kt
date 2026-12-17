@@ -347,6 +347,10 @@ fun FileManagerScreen() {
         scope.launch { listState.scrollToItem(0); runCatching { gridState.scrollToItem(0) } }
     }
 
+    // Permintaan dari layar lain: buka folder tertentu
+    val openAt by FileOps.openAt.collectAsStateWithLifecycle()
+    LaunchedEffect(openAt) { openAt?.let { go(it); FileOps.openAt.value = null } }
+
     // --- Menu tekan-lama ---
     fun handleMenu(f: File, act: String) {
         val path = f.absolutePath
@@ -1142,7 +1146,7 @@ private fun PasswordDialog(name: String, wrong: Boolean, onDismiss: () -> Unit, 
 }
 
 @Composable
-private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
+internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var name by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1154,7 +1158,7 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
 }
 
 @Composable
-private fun DetailsDialog(f: File, onDismiss: () -> Unit) {
+internal fun DetailsDialog(f: File, onDismiss: () -> Unit) {
     val stats by produceState<FileOps.Stats?>(null, f.path) { value = withContext(Dispatchers.IO) { FileOps.stats(f) } }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1242,11 +1246,18 @@ private class FmAct(val key: String, val icon: ImageVector, val label: String, v
 
 /** Menu drop-down saat file/folder ditekan lama. */
 @Composable
-private fun FileMenu(f: File, onDismiss: () -> Unit, onAction: (String) -> Unit) {
+internal fun FileMenu(
+    f: File,
+    onDismiss: () -> Unit,
+    only: Set<String>? = null,
+    extra: List<Triple<String, ImageVector, String>> = emptyList(),
+    onAction: (String) -> Unit,
+) {
     val isDir = remember(f.path) { f.isDirectory }
-    val items = buildList {
+    val all = buildList {
         add(Triple("open", Icons.AutoMirrored.Rounded.OpenInNew, if (isDir) tr("Buka folder", "Open folder") else tr("Buka", "Open")))
         if (!isDir) add(Triple("openwith", Icons.Rounded.Apps, tr("Buka dengan…", "Open with…")))
+        addAll(extra)
         add(Triple("select", Icons.Rounded.Checklist, tr("Pilih beberapa", "Select multiple")))
         add(Triple("copy", Icons.Rounded.ContentCopy, tr("Salin", "Copy")))
         add(Triple("move", Icons.Rounded.DriveFileMove, tr("Pindahkan", "Move")))
@@ -1259,6 +1270,7 @@ private fun FileMenu(f: File, onDismiss: () -> Unit, onAction: (String) -> Unit)
         add(Triple("details", Icons.Rounded.Info, tr("Detail", "Details")))
         add(Triple("delete", Icons.Rounded.Delete, tr("Hapus", "Delete")))
     }
+    val items = all.filter { (k, _, _) -> only == null || k in only || extra.any { it.first == k } }
     DropdownMenu(expanded = true, onDismissRequest = onDismiss) {
         Text(f.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 240.dp))

@@ -190,6 +190,31 @@ object Cleaner {
     }
 
     /** Hapus file/folder terpilih. Mengembalikan (jumlah terhapus, byte dibebaskan). */
+    /** Keluarkan file dari hasil pindaian (dipindah ke PY-Hide, dipindahkan, dll.). */
+    fun forget(paths: Collection<String>) {
+        val rm = paths.toHashSet()
+        val r = result.value ?: return
+        result.value = r.copy(
+            large = r.large.filterNot { it.path in rm },
+            duplicates = r.duplicates.map { g -> g.filterNot { it.path in rm } }.filter { it.size > 1 },
+            oldDownloads = r.oldDownloads.filterNot { it.path in rm },
+            apks = r.apks.filterNot { it.path in rm },
+            emptyDirs = r.emptyDirs.filterNot { it in rm },
+        )
+    }
+
+    /** Perbarui nama file di hasil pindaian setelah diganti nama. */
+    fun renamed(old: String, new: String) {
+        val r = result.value ?: return
+        fun fix(e: FEntry) = if (e.path == old) e.copy(path = new) else e
+        result.value = r.copy(
+            large = r.large.map(::fix),
+            duplicates = r.duplicates.map { g -> g.map(::fix) },
+            oldDownloads = r.oldDownloads.map(::fix),
+            apks = r.apks.map(::fix),
+        )
+    }
+
     fun delete(ctx: Context, paths: Collection<String>): Pair<Int, Long> {
         var n = 0
         var freed = 0L
