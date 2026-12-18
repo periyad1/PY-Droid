@@ -460,7 +460,8 @@ fun FileManagerScreen() {
     var areaH by remember { mutableIntStateOf(0) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val useGrid = !inCloud && (p.fmView == FmView.GRID || p.fmView == FmView.GALLERY)
-    fun hitAt(o: androidx.compose.ui.geometry.Offset): Int? = if (useGrid) gridState.fileIndexAt(o) else listState.fileIndexAt(o)
+    val gridNow = androidx.compose.runtime.rememberUpdatedState(useGrid)
+    fun hitAt(o: androidx.compose.ui.geometry.Offset): Int? = if (gridNow.value) gridState.fileIndexAt(o) else listState.fileIndexAt(o)
     fun dragOver(i: Int) {
         val l = files ?: return
         if (dragAnchor !in l.indices || i !in l.indices) return
