@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.foundation.layout.widthIn
@@ -451,6 +453,57 @@ fun FileManagerScreen() {
         }
     }
 
+    // --- Tekan lama + seret: pilih rentang file berurutan ---
+    var dragAnchor by remember { mutableIntStateOf(-1) }
+    var dragBase by remember { mutableStateOf(setOf<String>()) }
+    var edgePos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Unspecified) }
+    var areaH by remember { mutableIntStateOf(0) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val useGrid = !inCloud && (p.fmView == FmView.GRID || p.fmView == FmView.GALLERY)
+    fun hitAt(o: androidx.compose.ui.geometry.Offset): Int? = if (useGrid) gridState.fileIndexAt(o) else listState.fileIndexAt(o)
+    fun dragOver(i: Int) {
+        val l = files ?: return
+        if (dragAnchor !in l.indices || i !in l.indices) return
+        selected = dragBase + (minOf(dragAnchor, i)..maxOf(dragAnchor, i)).map { l[it].absolutePath }
+    }
+    fun dragEnd(moved: Boolean) {
+        val f = files?.getOrNull(dragAnchor)
+        dragAnchor = -1
+        if (moved || f == null) return
+        // Tanpa seret = tekan lama biasa → menu aksi
+        if (selected.isEmpty()) menuFor = f.absolutePath
+        else { if (f.absolutePath !in selected) selected = selected + f.absolutePath; selMenuAt = f.absolutePath }
+    }
+    val dragMod = Modifier
+        .onSizeChanged { areaH = it.height }
+        .longPressDragSelect(
+            enabled = !inCloud,
+            hit = { hitAt(it) },
+            onStart = { dragAnchor = it; dragBase = selected },
+            onOver = { dragOver(it) },
+            onEnd = { dragEnd(it) },
+            onEdge = { edgePos = it },
+            haptic = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
+        )
+    // Gulir otomatis saat jari di dekat tepi atas/bawah ketika menyeret
+    LaunchedEffect(useGrid) {
+        val edge = 72f * ctx.resources.displayMetrics.density
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { }
+            val pos = edgePos
+            if (pos == androidx.compose.ui.geometry.Offset.Unspecified || dragAnchor < 0 || areaH == 0) continue
+            val dy = when {
+                pos.y < edge -> -(edge - pos.y) / edge * 28f
+                pos.y > areaH - edge -> (pos.y - (areaH - edge)) / edge * 28f
+                else -> 0f
+            }
+            if (dy != 0f) {
+                if (useGrid) gridState.scrollBy(dy) else listState.scrollBy(dy)
+                hitAt(pos)?.let { dragOver(it) }
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         // Pintasan lokal + lokasi cloud (disembunyikan di dashboard)
         if (!showHome) Row(
@@ -554,7 +607,7 @@ fun FileManagerScreen() {
             val list = files
             LazyVerticalGrid(
                 GridCells.Adaptive(cell),
-                Modifier.weight(1f),
+                Modifier.weight(1f).then(dragMod),
                 state = gridState,
                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 12.dp),
             ) {
@@ -563,7 +616,7 @@ fun FileManagerScreen() {
                     Hint(tr("Folder kosong", "Empty folder") + if (!p.fmShowHidden) tr(" (file tersembunyi tidak ditampilkan)", " (hidden files are not shown)") else "")
                 } else {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(Modifier.padding(horizontal = 4.dp)) { Hint(tr("${list.size} item · tekan lama untuk menu aksi", "${list.size} items · long-press for actions")) }
+                        Box(Modifier.padding(horizontal = 4.dp)) { Hint(tr("${list.size} item · tekan lama: menu aksi · tekan lama lalu seret: pilih berurutan", "${list.size} items · long-press: actions · long-press & drag: select a range")) }
                     }
                     items(list.size, key = { i -> "$i|${list[i].name}" }) { i ->
                         val f = list[i]
@@ -583,10 +636,7 @@ fun FileManagerScreen() {
                                     else -> FileOpener.open(ctx, f.absolutePath)
                                 }
                             },
-                            onLongClick = {
-                                if (selected.isEmpty()) menuFor = f.absolutePath
-                                else { if (!isSel) selected = selected + f.absolutePath; selMenuAt = f.absolutePath }
-                            },
+                            onLongClick = null, // ditangani tekan lama + seret di tingkat daftar
                         )
                         if (menuFor == f.absolutePath) Box { FileMenu(f, onDismiss = { menuFor = null }, onAction = { act -> menuFor = null; handleMenu(f, act) }) }
                         if (selMenuAt == f.absolutePath && selected.isNotEmpty()) Box { SelMenu(selActs(), selected.size) { selMenuAt = null } }
@@ -594,7 +644,7 @@ fun FileManagerScreen() {
                 }
             }
         } else LazyColumn(
-            Modifier.weight(1f),
+            Modifier.weight(1f).then(dragMod),
             state = listState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
         ) {
@@ -633,7 +683,7 @@ fun FileManagerScreen() {
                     Hint(tr("Folder kosong", "Empty folder") + if (!p.fmShowHidden) tr(" (file tersembunyi tidak ditampilkan)", " (hidden files are not shown)") else "")
                 }
                 else {
-                    item { Hint(tr("${list.size} item · tekan lama untuk menu aksi", "${list.size} items · long-press for actions")) }
+                    item { Hint(tr("${list.size} item · tekan lama: menu aksi · tekan lama lalu seret: pilih berurutan", "${list.size} items · long-press: actions · long-press & drag: select a range")) }
                     itemsIndexed(list, key = { i, f -> "$i|${f.name}" }) { _, f ->
                         val isSel = f.absolutePath in selected
                         FmRow(
@@ -651,10 +701,7 @@ fun FileManagerScreen() {
                                     else -> FileOpener.open(ctx, f.absolutePath)
                                 }
                             },
-                            onLongClick = {
-                                if (selected.isEmpty()) menuFor = f.absolutePath
-                                else { if (!isSel) selected = selected + f.absolutePath; selMenuAt = f.absolutePath }
-                            },
+                            onLongClick = null, // ditangani tekan lama + seret di tingkat daftar
                         )
                         if (menuFor == f.absolutePath) Box { FileMenu(f, onDismiss = { menuFor = null }, onAction = { act -> menuFor = null; handleMenu(f, act) }) }
                         if (selMenuAt == f.absolutePath && selected.isNotEmpty()) Box { SelMenu(selActs(), selected.size) { selMenuAt = null } }
@@ -962,7 +1009,7 @@ private fun CloudSheet(
 private fun FmRow(
     f: File, selected: Boolean, selecting: Boolean, thumbs: Boolean,
     thumbSize: Dp = 42.dp, compact: Boolean = false, showParent: Boolean = false,
-    onClick: () -> Unit, onLongClick: () -> Unit,
+    onClick: () -> Unit, onLongClick: (() -> Unit)?,
 ) {
     val box = if (compact) 26.dp else thumbSize
     val cat = remember(f.path) { FileCategory.of(f.name) }
@@ -1011,7 +1058,7 @@ private fun FmRow(
 @Composable
 private fun FmTile(
     f: File, selected: Boolean, selecting: Boolean, thumbs: Boolean, size: Dp, gallery: Boolean,
-    onClick: () -> Unit, onLongClick: () -> Unit,
+    onClick: () -> Unit, onLongClick: (() -> Unit)?,
 ) {
     val cat = remember(f.path) { FileCategory.of(f.name) }
     val isDir = remember(f.path) { f.isDirectory }
