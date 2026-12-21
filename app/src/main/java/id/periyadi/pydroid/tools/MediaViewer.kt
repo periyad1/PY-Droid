@@ -66,6 +66,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** Satu foto/video untuk penampil: dari File Manager (ada [file]) atau dari aplikasi lain (hanya [uri]). */
+data class ViewItem(val uri: Uri, val name: String, val video: Boolean, val size: Long = -1, val file: File? = null, val mime: String? = null) {
+    val key: String get() = file?.absolutePath ?: uri.toString()
+
+    companion object {
+        fun of(f: File) = ViewItem(Uri.fromFile(f), f.name, FileCategory.of(f.name) == FileCategory.VIDEO, f.length(), f)
+    }
+}
+
 /** Foto & video yang bisa dibuka penampil bawaan. */
 fun isViewable(f: File): Boolean = !f.isDirectory && FileCategory.of(f.name).let { it == FileCategory.IMAGES || it == FileCategory.VIDEO }
 
@@ -74,16 +83,28 @@ fun isViewable(f: File): Boolean = !f.isDirectory && FileCategory.of(f.name).let
  * cubit/ketuk ganda untuk zoom foto, pemutar video Media3. Tombol "Buka dengan" tetap tersedia.
  */
 @Composable
-fun MediaViewer(items: List<File>, start: Int, onClose: () -> Unit) {
+fun MediaViewer(items: List<File>, start: Int, onClose: () -> Unit) =
+    MediaViewerItems(remember(items) { items.map { ViewItem.of(it) } }, start, onClose = onClose)
+
+/**
+ * Penampil umum. [extraAction] (opsional) menambah tombol di bilah atas, mis. "Simpan salinan" untuk file dari aplikasi lain.
+ */
+@Composable
+fun MediaViewerItems(
+    items: List<ViewItem>,
+    start: Int,
+    extraAction: (@Composable (ViewItem) -> Unit)? = null,
+    onClose: () -> Unit,
+) {
     val ctx = LocalContext.current
     val pager = rememberPagerState(initialPage = start.coerceIn(0, (items.size - 1).coerceAtLeast(0))) { items.size }
     var chrome by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, userScrollEnabled = !zoomed, key = { items[it].absolutePath }) { page ->
+            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, userScrollEnabled = !zoomed, key = { items[it].key }) { page ->
                 val f = items[page]
-                if (FileCategory.of(f.name) == FileCategory.VIDEO) {
+                if (f.video) {
                     VideoPage(f, active = pager.currentPage == page)
                 } else {
                     ImagePage(f, onTap = { chrome = !chrome }, onZoom = { if (pager.currentPage == page) zoomed = it })
@@ -98,11 +119,12 @@ fun MediaViewer(items: List<File>, start: Int, onClose: () -> Unit) {
                     IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Kembali", "Back"), tint = Color.White) }
                     Column(Modifier.weight(1f)) {
                         Text(f?.name ?: "", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${pager.currentPage + 1}/${items.size}" + (f?.let { " · " + it.length().bytes() } ?: ""), color = Color.White.copy(alpha = 0.75f))
+                        Text("${pager.currentPage + 1}/${items.size}" + (f?.size?.takeIf { it >= 0 }?.let { " · " + it.bytes() } ?: ""), color = Color.White.copy(alpha = 0.75f))
                     }
                     if (f != null) {
-                        IconButton(onClick = { FileOps.share(ctx, listOf(f.absolutePath)) }) { Icon(Icons.Rounded.Share, tr("Bagikan", "Share"), tint = Color.White) }
-                        IconButton(onClick = { FileOpener.openExternal(ctx, f.absolutePath) }) {
+                        extraAction?.invoke(f)
+                        IconButton(onClick = { shareItem(ctx, f) }) { Icon(Icons.Rounded.Share, tr("Bagikan", "Share"), tint = Color.White) }
+                        IconButton(onClick = { openWithItem(ctx, f) }) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, tr("Buka dengan aplikasi lain", "Open with another app"), tint = Color.White)
                         }
                     }
@@ -114,11 +136,17 @@ fun MediaViewer(items: List<File>, start: Int, onClose: () -> Unit) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ImagePage(f: File, onTap: () -> Unit, onZoom: (Boolean) -> Unit) {
+private fun ImagePage(f: ViewItem, onTap: () -> Unit, onZoom: (Boolean) -> Unit) {
+    val ctx = LocalContext.current
     val conf = LocalConfiguration.current
     val target = with(LocalDensity.current) { maxOf(conf.screenWidthDp, conf.screenHeightDp).dp.roundToPx() } * 2
-    val img by produceState<Result<ImageBitmap>?>(null, f.absolutePath) {
-        value = withContext(Dispatchers.IO) { runCatching { decode(f, target).asImageBitmap() } }
+    val img by produceState<Result<ImageBitmap>?>(null, f.key) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val src = f.file?.let { ImageDecoder.createSource(it) } ?: ImageDecoder.createSource(ctx.contentResolver, f.uri)
+                decode(src, target).asImageBitmap()
+            }
+        }
     }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -130,7 +158,7 @@ private fun ImagePage(f: File, onTap: () -> Unit, onZoom: (Boolean) -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .pointerInput(f.absolutePath) {
+            .pointerInput(f.key) {
                 detectTapGestures(
                     onTap = { onTap() },
                     onDoubleTap = { if (scale > 1.01f) { scale = 1f; offset = Offset.Zero } else scale = 2.5f },
@@ -160,8 +188,8 @@ private fun ImagePage(f: File, onTap: () -> Unit, onZoom: (Boolean) -> Unit) {
 }
 
 /** Dekode foto (orientasi EXIF otomatis benar) dengan resolusi secukupnya untuk layar. */
-private fun decode(f: File, target: Int): Bitmap =
-    ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)) { dec, info, _ ->
+private fun decode(src: ImageDecoder.Source, target: Int): Bitmap =
+    ImageDecoder.decodeBitmap(src) { dec, info, _ ->
         val w = info.size.width
         val h = info.size.height
         var sample = 1
@@ -171,18 +199,20 @@ private fun decode(f: File, target: Int): Bitmap =
     }
 
 @Composable
-private fun VideoPage(f: File, active: Boolean) {
+private fun VideoPage(f: ViewItem, active: Boolean) {
     val ctx = LocalContext.current
     if (!active) {
         // Halaman di samping: cukup thumbnail agar hanya satu pemutar yang hidup
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            FileThumb(f.absolutePath, FileCategory.VIDEO, size = 160.dp)
+            val file = f.file
+            if (file != null) FileThumb(file.absolutePath, FileCategory.VIDEO, size = 160.dp)
+            else FileTypeGlyph(f.name, 96.dp)
         }
         return
     }
-    val player = remember(f.absolutePath) {
+    val player = remember(f.key) {
         ExoPlayer.Builder(ctx).build().apply {
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(f)))
+            setMediaItem(MediaItem.fromUri(f.uri))
             prepare()
             playWhenReady = true
         }
@@ -201,4 +231,39 @@ private fun VideoPage(f: File, active: Boolean) {
         update = { it.player = player },
         modifier = Modifier.fillMaxSize(),
     )
+}
+
+private fun mimeOf(ctx: android.content.Context, f: ViewItem): String =
+    f.mime ?: ctx.contentResolver.getType(f.uri) ?: if (f.video) "video/*" else "image/*"
+
+private fun shareItem(ctx: android.content.Context, f: ViewItem) {
+    val file = f.file
+    if (file != null) { FileOps.share(ctx, listOf(file.absolutePath)); return }
+    runCatching {
+        ctx.startActivity(
+            android.content.Intent.createChooser(
+                android.content.Intent(android.content.Intent.ACTION_SEND).setType(mimeOf(ctx, f))
+                    .putExtra(android.content.Intent.EXTRA_STREAM, f.uri)
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                null,
+            ),
+        )
+    }
+}
+
+/** "Buka dengan" aplikasi lain — PY-Droid sendiri tidak ditawarkan lagi agar tidak berputar. */
+private fun openWithItem(ctx: android.content.Context, f: ViewItem) {
+    val file = f.file
+    if (file != null) { FileOpener.openExternal(ctx, file.absolutePath); return }
+    runCatching {
+        val view = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(f.uri, mimeOf(ctx, f))
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val chooser = android.content.Intent.createChooser(view, tr("Buka dengan", "Open with")).putExtra(
+            android.content.Intent.EXTRA_EXCLUDE_COMPONENTS,
+            arrayOf(android.content.ComponentName(ctx, id.periyadi.pydroid.ViewerActivity::class.java)),
+        )
+        ctx.startActivity(chooser)
+    }.onFailure {
+        android.widget.Toast.makeText(ctx, tr("Tidak ada aplikasi lain untuk membukanya", "No other app can open it"), android.widget.Toast.LENGTH_SHORT).show()
+    }
 }

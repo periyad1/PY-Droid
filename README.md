@@ -33,6 +33,7 @@ Satu aplikasi ringan (±3 MB) yang menggantikan beberapa aplikasi sekaligus: inf
 - **Pembersih** — file besar, duplikat, unduhan lama, APK sisa. Selalu dengan konfirmasi.
 - **Manajer aplikasi** dan **audit izin** — siapa memakai izin berisiko.
 - **Jaringan** — speed test, ping & DNS, Wi-Fi analyzer, pemindai perangkat di jaringan lokal.
+- **Penampil foto & video** — juga bisa dipakai aplikasi lain lewat "Buka dengan PY-Droid" atau "Bagikan" (mis. dari PY-Save, Galeri, WhatsApp), dengan zoom, pemutar video, Bagikan, Buka dengan, dan Simpan salinan.
 - **Pemindai QR** — pindai QR/barcode dari kamera atau gambar, cek keamanan tautan sebelum dibuka, sambung Wi-Fi dari QR, simpan kontak, dan **buat QR** (teks, tautan, Wi-Fi). Semua offline.
 
 ## Pasang
