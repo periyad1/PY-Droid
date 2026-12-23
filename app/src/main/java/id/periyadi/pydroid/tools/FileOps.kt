@@ -28,6 +28,34 @@ object FileOps {
     /** Minta File Manager membuka folder ini (mis. "Tampilkan di folder" dari Pembersih). */
     val openAt = MutableStateFlow<String?>(null)
     val progress = MutableStateFlow<OpProgress?>(null)
+    /** Alasan kegagalan terakhir (ditampilkan ke pengguna). */
+    @Volatile var lastError: String? = null
+
+    private fun reason(e: Throwable): String = (e.message ?: e.javaClass.simpleName).let {
+        when {
+            it.contains("EACCES") || it.contains("Permission denied") -> tr("akses ditolak Android", "access denied by Android")
+            it.contains("ENOSPC") || it.contains("No space") -> tr("memori tujuan penuh", "destination is full")
+            it.contains("EROFS") || it.contains("Read-only") -> tr("memori hanya-baca", "read-only storage")
+            it.contains("EFBIG") || it.contains("too large") -> tr("file terlalu besar untuk format memori (FAT32 maks. 4 GB)", "file too large for this drive format (FAT32 max 4 GB)")
+            else -> it
+        }
+    }
+
+    /** Pastikan folder sumber di memori lepasan bisa diubah (untuk Pindah/Hapus); lempar NeedGrant bila perlu izin. */
+    private fun checkRemovable(ctx: Context, files: Collection<File>) {
+        for (parent in files.mapNotNull { it.parentFile }.distinctBy { it.absolutePath }) {
+            val vol = VolAccess.removableOf(ctx, parent.absolutePath) ?: continue
+            if (!VolAccess.directWritable(parent) && VolAccess.tree(ctx, vol) == null) throw VolAccess.NeedGrant(vol)
+        }
+    }
+
+    /** Hapus berkas/folder; bila jalur biasa ditolak di memori lepasan, lewat izin memori. */
+    private fun remove(ctx: Context, f: File): Boolean {
+        if (f.deleteRecursively() || !f.exists()) return true
+        val vol = VolAccess.removableOf(ctx, f.absolutePath) ?: return false
+        val t = VolAccess.tree(ctx, vol) ?: throw VolAccess.NeedGrant(vol)
+        return VolAccess.delete(ctx, t, vol, f) || !f.exists()
+    }
 
     fun list(dir: File, p: Prefs): List<File> {
         val all = dir.listFiles()?.toList() ?: return emptyList()
@@ -62,6 +90,10 @@ object FileOps {
     suspend fun paste(ctx: Context, target: File): Pair<Int, Int> {
         val c = clip.value ?: return 0 to 0
         val sources = c.paths.map { File(it) }.filter { it.exists() }
+        lastError = null
+        // Kartu SD / USB yang hanya bisa ditulis lewat izin memori → minta izin dulu (NeedGrant)
+        val writer = VolAccess.writerFor(ctx, target)
+        if (c.mode == ClipMode.MOVE) checkRemovable(ctx, sources)
         val total = sources.sumOf { countFiles(it) }
         var done = 0
         var ok = 0
@@ -79,6 +111,25 @@ object FileOps {
             }
             val dst = uniqueTarget(target, src.name)
             try {
+                // Pindah di memori lepasan yang sama (lewat izin memori) tanpa menyalin ulang
+                if (c.mode == ClipMode.MOVE && writer != null && !dst.exists() && dst.name == src.name &&
+                    Volumes.of(src.absolutePath, listOf(writer.second))?.path == writer.second.path
+                ) {
+                    val (t, v) = writer
+                    val moved = runCatching {
+                        android.provider.DocumentsContract.moveDocument(
+                            ctx.contentResolver, VolAccess.docUri(t, v, src.absolutePath),
+                            VolAccess.docUri(t, v, src.parentFile!!.absolutePath), VolAccess.docUri(t, v, target.absolutePath),
+                        ) != null
+                    }.getOrDefault(false)
+                    if (moved) {
+                        done += countFiles(dst)
+                        progress.value = OpProgress(label, done, total, src.name)
+                        scanned += src.absolutePath; scanned += dst.absolutePath
+                        ok++
+                        continue
+                    }
+                }
                 if (c.mode == ClipMode.MOVE && src.renameTo(dst)) {
                     done += countFiles(dst)
                     progress.value = OpProgress(label, done, total, src.name)
@@ -86,15 +137,18 @@ object FileOps {
                     ok++
                     continue
                 }
-                copyRecursive(src, dst) { name ->
+                val onFile: (String) -> Unit = { name ->
                     done++
                     progress.value = OpProgress(label, done, total, name)
                 }
-                if (c.mode == ClipMode.MOVE) src.deleteRecursively()
+                if (writer == null) copyRecursive(ctx, src, dst, onFile)
+                else VolAccess.copyInto(ctx, src, VolAccess.docUri(writer.first, writer.second, target.absolutePath), dst.name, { VolAccess.open(ctx, it) }, onFile)
+                if (c.mode == ClipMode.MOVE && !remove(ctx, src)) error(tr("tersalin, tetapi file asal tidak bisa dihapus", "copied, but the original could not be deleted"))
                 scanned += src.absolutePath; scanned += dst.absolutePath
                 ok++
             } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is kotlinx.coroutines.CancellationException || e is VolAccess.NeedGrant) throw e
+                if (lastError == null) lastError = "${src.name}: ${reason(e)}"
                 fail++
             }
         }
@@ -128,7 +182,7 @@ object FileOps {
             val f = File(p)
             try {
                 CloudOps.copyLocalToCloud(ctx, f, tree, parentDocId) { name -> done++; progress.value = OpProgress(label, done, 0, name) }
-                if (c.mode == ClipMode.MOVE) f.deleteRecursively()
+                if (c.mode == ClipMode.MOVE) remove(ctx, f)
                 ok++
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -151,14 +205,14 @@ object FileOps {
         return ok to fail
     }
 
-    private suspend fun copyRecursive(src: File, dst: File, onFile: (String) -> Unit) {
+    private suspend fun copyRecursive(ctx: Context, src: File, dst: File, onFile: (String) -> Unit) {
         coroutineContext.ensureActive()
         if (src.isDirectory) {
             if (!dst.exists() && !dst.mkdirs()) error("mkdir ${dst.name}")
             onFile(src.name)
-            src.listFiles()?.forEach { copyRecursive(it, File(dst, it.name), onFile) }
+            src.listFiles()?.forEach { copyRecursive(ctx, it, File(dst, it.name), onFile) }
         } else {
-            src.inputStream().use { i -> dst.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
+            VolAccess.open(ctx, src).use { i -> dst.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
             dst.setLastModified(src.lastModified())
             onFile(src.name)
         }
@@ -167,7 +221,12 @@ object FileOps {
     fun delete(ctx: Context, paths: Collection<String>): Pair<Int, Int> {
         var ok = 0
         var fail = 0
-        for (p in paths) if (File(p).deleteRecursively()) ok++ else fail++
+        lastError = null
+        checkRemovable(ctx, paths.map { File(it) })
+        for (p in paths) {
+            val r = runCatching { remove(ctx, File(p)) }
+            if (r.getOrDefault(false)) ok++ else { fail++; if (lastError == null) lastError = File(p).name + ": " + (r.exceptionOrNull()?.let { reason(it) } ?: tr("akses ditolak Android", "access denied by Android")) }
+        }
         MediaScannerConnection.scanFile(ctx, paths.toTypedArray(), null, null)
         return ok to fail
     }
@@ -177,16 +236,26 @@ object FileOps {
         if (n.isEmpty() || n.contains('/')) return false
         val dst = File(f.parentFile, n)
         if (dst.exists()) return false
-        val ok = f.renameTo(dst)
+        var ok = f.renameTo(dst)
+        if (!ok) {
+            val vol = VolAccess.removableOf(ctx, f.absolutePath)
+            if (vol != null) {
+                val t = VolAccess.tree(ctx, vol) ?: throw VolAccess.NeedGrant(vol)
+                ok = VolAccess.rename(ctx, t, vol, f, n)
+            }
+        }
         if (ok) MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath, dst.absolutePath), null, null)
         return ok
     }
 
-    fun mkdir(dir: File, name: String): Boolean {
+    fun mkdir(ctx: Context, dir: File, name: String): Boolean {
         val n = name.trim()
         if (n.isEmpty() || n.contains('/')) return false
         val f = File(dir, n)
-        return !f.exists() && f.mkdir()
+        if (f.exists()) return false
+        if (f.mkdir()) return true
+        val w = VolAccess.writerFor(ctx, dir) ?: return false
+        return runCatching { VolAccess.mkdir(ctx, VolAccess.docUri(w.first, w.second, dir.absolutePath), n) }.isSuccess
     }
 
     fun share(ctx: Context, paths: List<String>) {

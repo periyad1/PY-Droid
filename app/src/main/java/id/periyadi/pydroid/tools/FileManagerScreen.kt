@@ -186,6 +186,25 @@ fun FileManagerScreen() {
     var selMenuAt by remember { mutableStateOf<String?>(null) }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    fun failMsg(ok: Int, fail: Int, verbId: String, verbEn: String) =
+        tr("$ok $verbId, $fail gagal", "$ok $verbEn, $fail failed") + (FileOps.lastError?.let { " — $it" } ?: "")
+
+    // Izin sekali untuk kartu SD / flashdisk USB (Android menolak menulis lewat jalur biasa di banyak HP)
+    var grantVol by remember { mutableStateOf<Volumes.Vol?>(null) }
+    var grantAsk by remember { mutableStateOf(false) }
+    var grantRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val grantLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val v = grantVol
+        val uri = r.data?.data
+        val retry = grantRetry
+        grantRetry = null
+        when {
+            v == null || uri == null -> Unit
+            VolAccess.onGranted(ctx, v, uri) -> { toast(tr("Akses ke ${v.label} diizinkan", "Access to ${v.label} granted")); retry?.invoke() }
+            else -> Toast.makeText(ctx, tr("Pilih akar ${v.label} (paling atas), bukan folder di dalamnya", "Select the top of ${v.label}, not a folder inside it"), Toast.LENGTH_LONG).show()
+        }
+    }
+    fun askGrant(v: Volumes.Vol, retry: () -> Unit) { grantVol = v; grantRetry = retry; grantAsk = true }
 
     fun openCloud(tree: Uri) {
         cloudTree = tree.toString()
@@ -744,25 +763,54 @@ fun FileManagerScreen() {
                         modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                     )
                     TextButton(onClick = { FileOps.clip.value = null }) { Text(tr("Batal", "Cancel")) }
-                    Button(onClick = {
+                    fun doPaste() {
                         scope.launch {
                             val t = tree
                             val d = cloudDoc
-                            val (ok, fail) = withContext(Dispatchers.IO) {
-                                if (inCloud && t != null && d != null) FileOps.pasteToCloud(ctx, t, d) else FileOps.paste(ctx, dir)
+                            val target = dir
+                            val res = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    if (inCloud && t != null && d != null) FileOps.pasteToCloud(ctx, t, d) else FileOps.paste(ctx, target)
+                                }
                             }
+                            FileOps.progress.value = null
+                            val e = res.exceptionOrNull()
+                            if (e is VolAccess.NeedGrant) { askGrant(e.vol) { doPaste() }; return@launch }
+                            if (e != null) { toast(tr("Gagal: ", "Failed: ") + (e.message ?: "")); return@launch }
+                            val (ok, fail) = res.getOrThrow()
                             refresh++
-                            toast(
-                                if (fail == 0) tr("$ok item ditempel", "$ok items pasted")
-                                else tr("$ok berhasil, $fail gagal", "$ok done, $fail failed"),
-                            )
+                            if (fail == 0) toast(tr("$ok item ditempel", "$ok items pasted"))
+                            else Toast.makeText(ctx, failMsg(ok, fail, "berhasil", "done"), Toast.LENGTH_LONG).show()
                         }
-                    }) {
+                    }
+                    Button(onClick = { doPaste() }) {
                         Icon(Icons.Rounded.ContentPaste, null); Spacer(Modifier.width(6.dp)); Text(tr("Tempel di sini", "Paste here"))
                     }
                 }
             }
         }
+    }
+
+    if (grantAsk) grantVol?.let { v ->
+        AlertDialog(
+            onDismissRequest = { grantAsk = false; grantRetry = null },
+            icon = { Icon(if (v.usb) Icons.Rounded.Usb else Icons.Rounded.SdCard, null) },
+            title = { Text(tr("Izinkan akses ke ${v.label}", "Allow access to ${v.label}")) },
+            text = {
+                Text(tr(
+                    "Android hanya mengizinkan PY-Droid menulis ke ${v.label} (salin, pindah, hapus, ganti nama) setelah Anda memberi izin sekali.\n\nDi layar berikutnya pastikan yang terbuka adalah ${v.label} paling atas (bukan folder di dalamnya), lalu ketuk \"Gunakan folder ini\" → \"Izinkan\".",
+                    "Android only lets PY-Droid write to ${v.label} (copy, move, delete, rename) after you grant access once.\n\nOn the next screen make sure the top of ${v.label} is open (not a folder inside it), then tap \"Use this folder\" → \"Allow\".",
+                ))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    grantAsk = false
+                    runCatching { grantLauncher.launch(VolAccess.grantIntent(ctx, v)) }
+                        .onFailure { toast(tr("Pemilih folder sistem tidak tersedia", "System folder picker unavailable")) }
+                }) { Text(tr("Lanjut", "Continue")) }
+            },
+            dismissButton = { TextButton(onClick = { grantAsk = false; grantRetry = null }) { Text(tr("Batal", "Cancel")) } },
+        )
     }
 
     // ---------- Dialog ----------
@@ -788,11 +836,18 @@ fun FileManagerScreen() {
                         }
                     } else {
                         val paths = selected
-                        scope.launch {
-                            val (ok, fail) = withContext(Dispatchers.IO) { FileOps.delete(ctx, paths) }
-                            selected = emptySet(); refresh++
-                            toast(if (fail == 0) tr("$ok item dihapus", "$ok items deleted") else tr("$ok dihapus, $fail gagal", "$ok deleted, $fail failed"))
+                        fun doDelete() {
+                            scope.launch {
+                                val res = runCatching { withContext(Dispatchers.IO) { FileOps.delete(ctx, paths) } }
+                                val e = res.exceptionOrNull()
+                                if (e is VolAccess.NeedGrant) { askGrant(e.vol) { doDelete() }; return@launch }
+                                val (ok, fail) = res.getOrDefault(0 to paths.size)
+                                selected = emptySet(); refresh++
+                                if (fail == 0) toast(tr("$ok item dihapus", "$ok items deleted"))
+                                else Toast.makeText(ctx, failMsg(ok, fail, "dihapus", "deleted"), Toast.LENGTH_LONG).show()
+                            }
                         }
+                        doDelete()
                     }
                 }) { Text(tr("Hapus", "Delete"), color = Danger) }
             },
@@ -812,9 +867,16 @@ fun FileManagerScreen() {
             } else {
                 val f = File(selected.first())
                 NameDialog(tr("Ganti nama", "Rename"), f.name, onDismiss = { dialog = FmDialog.NONE }) { name ->
-                    if (FileOps.rename(ctx, f, name)) {
-                        selected = emptySet(); refresh++
-                    } else toast(tr("Nama tidak valid atau sudah dipakai", "Invalid name or already exists"))
+                    fun doRename() {
+                        val r = runCatching { FileOps.rename(ctx, f, name) }
+                        val e = r.exceptionOrNull()
+                        when {
+                            e is VolAccess.NeedGrant -> askGrant(e.vol) { doRename() }
+                            r.getOrDefault(false) -> { selected = emptySet(); refresh++ }
+                            else -> toast(tr("Nama tidak valid atau sudah dipakai", "Invalid name or already exists"))
+                        }
+                    }
+                    doRename()
                     dialog = FmDialog.NONE
                 }
             }
@@ -827,7 +889,19 @@ fun FileManagerScreen() {
                     val ok = withContext(Dispatchers.IO) { CloudOps.mkdir(ctx, t, d, name) }
                     if (ok) refresh++ else toast(tr("Gagal membuat folder", "Could not create folder"))
                 }
-            } else if (FileOps.mkdir(dir, name)) refresh++ else toast(tr("Nama tidak valid atau sudah dipakai", "Invalid name or already exists"))
+            } else {
+                val target = dir
+                fun doMkdir() {
+                    val r = runCatching { FileOps.mkdir(ctx, target, name) }
+                    val e = r.exceptionOrNull()
+                    when {
+                        e is VolAccess.NeedGrant -> askGrant(e.vol) { doMkdir() }
+                        r.getOrDefault(false) -> refresh++
+                        else -> toast(tr("Nama tidak valid atau sudah dipakai", "Invalid name or already exists"))
+                    }
+                }
+                doMkdir()
+            }
             dialog = FmDialog.NONE
         }
         FmDialog.DETAILS -> DetailsDialog(File(selected.first())) { dialog = FmDialog.NONE }

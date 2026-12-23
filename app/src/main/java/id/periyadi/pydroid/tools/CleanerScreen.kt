@@ -441,7 +441,7 @@ fun CleanerScreen() {
         val f = java.io.File(path)
         NameDialog(tr("Ganti nama", "Rename"), f.name, onDismiss = { renameOf = null }) { name ->
             renameOf = null
-            if (FileOps.rename(ctx, f, name)) {
+            if (runCatching { FileOps.rename(ctx, f, name) }.getOrDefault(false)) {
                 val np = java.io.File(f.parentFile, name).absolutePath
                 Cleaner.renamed(path, np)
                 if (path in selected) selected = selected - path + np

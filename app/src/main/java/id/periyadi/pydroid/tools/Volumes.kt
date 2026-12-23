@@ -46,7 +46,7 @@ object Volumes {
                 label = desc.ifBlank { if (usb) tr("Flashdisk USB", "USB drive") else tr("Kartu SD", "SD card") },
                 removable = true,
                 usb = usb,
-                readOnly = state == Environment.MEDIA_MOUNTED_READ_ONLY || !dir.canWrite(),
+                readOnly = state == Environment.MEDIA_MOUNTED_READ_ONLY,
             )
         }
         return listOf(internal()) + out.distinctBy { it.path }
