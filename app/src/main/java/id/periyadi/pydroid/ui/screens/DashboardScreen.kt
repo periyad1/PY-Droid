@@ -155,9 +155,10 @@ private fun BatteryCard(s: Snapshot, temps: List<Float>) {
         }
         Sparkline(temps, Warn, modifier = Modifier.fillMaxWidth().height(40.dp), max = 50f)
         InfoRow(tr("Sumber daya", "Power source"), b.plugged)
+        InfoRow(tr("Kondisi baterai", "Battery condition"), b.health)
         InfoRow(
-            tr("Kesehatan", "Health"),
-            b.health + (b.healthPct?.let { " · $it%" } ?: ""),
+            tr("Sisa kapasitas (vs. baru)", "Remaining capacity (vs. new)"),
+            b.healthPct?.let { "$it%" + if (b.healthSource == tr("estimasi", "estimate")) tr(" (perkiraan)", " (estimate)") else "" } ?: "–",
             when {
                 b.healthPct == null -> androidx.compose.ui.graphics.Color.Unspecified
                 b.healthPct >= 80 -> Good

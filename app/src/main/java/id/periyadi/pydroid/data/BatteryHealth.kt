@@ -100,7 +100,9 @@ object BatteryHealth {
         // --- 2) charge_full dari kernel ---
         val full = sysInt("/sys/class/power_supply/battery/charge_full")?.let { toMah(it) }?.takeIf { it > 500 }
         if (full != null && design != null) {
-            return Result((full * 100 / design).coerceIn(1, 100), tr("kernel baterai", "battery kernel"), design, full, cycles, cycleSrc)
+            val pct = full * 100 / design
+            // Nilai di luar rentang wajar biasanya salah satuan dari kernel, bukan kondisi baterai sebenarnya
+            if (pct in 50..110) return Result(pct.coerceIn(1, 100), tr("kernel baterai", "battery kernel"), design, full, cycles, cycleSrc)
         }
 
         // --- 3) Estimasi dari muatan tersisa ÷ persen ---
@@ -111,8 +113,12 @@ object BatteryHealth {
                 while (samples.size > 60) samples.removeFirst()
             }
             val med = synchronized(samples) { samples.sorted()[samples.size / 2] }
-            return Result((med * 100 / design).coerceIn(1, 100), tr("estimasi", "estimate"), design, med, cycles, cycleSrc)
+            val pct = med * 100 / design
+            // Banyak HP (mis. vivo/MediaTek) melaporkan penghitung muatan dengan skala tidak standar,
+            // sehingga estimasi meleset jauh. Di luar 60–110% dianggap tidak bisa diukur, bukan baterai rusak.
+            if (pct in 60..110) return Result(pct.coerceIn(1, 100), tr("estimasi", "estimate"), design, med, cycles, cycleSrc)
+            return Result(null, tr("tidak bisa diukur di HP ini", "can't be measured on this phone"), design, null, cycles, cycleSrc)
         }
-        return Result(null, null, design, null, cycles, cycleSrc)
+        return Result(null, tr("tidak disediakan sistem", "not provided by system"), design, null, cycles, cycleSrc)
     }
 }

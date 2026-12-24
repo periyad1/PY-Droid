@@ -143,8 +143,8 @@ fun BatteryScreen() {
                 StatGrid(
                     listOf(
                         Stat(
-                            tr("Kesehatan", "Health"), b.healthPct?.let { "$it%" } ?: "–",
-                            listOfNotNull(b.health, b.fullMah?.let { "$it mAh" }).joinToString(" · "),
+                            tr("Sisa kapasitas", "Remaining capacity"), b.healthPct?.let { "$it%" } ?: "–",
+                            listOfNotNull(tr("Kondisi: ", "Condition: ") + b.health, b.fullMah?.let { "$it mAh" } ?: b.healthSource).joinToString(" · "),
                             if ((b.healthPct ?: 100) >= 85) Good else Warn,
                         ),
                         Stat(tr("Siklus isi", "Charge cycles"), b.cycleCount?.toString() ?: "–", if (b.cycleCount != null) tr("dari ± 800 umur desain", "of ~800 design life") else tr("tidak disediakan sistem", "not provided by system")),
