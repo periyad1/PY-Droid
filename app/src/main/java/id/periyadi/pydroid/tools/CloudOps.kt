@@ -151,7 +151,7 @@ object CloudOps {
             dst.mkdirs()
             list(ctx, src.tree, src.docId, true).forEach { copyToLocal(ctx, it, dst, onFile) }
         } else {
-            ctx.contentResolver.openInputStream(src.uri)!!.use { i -> dst.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
+            ctx.contentResolver.openInputStream(src.uri)!!.use { i -> dst.outputStream().use { o -> FileOps.pump(i, o) } }
             if (src.modified > 0) dst.setLastModified(src.modified)
         }
         onFile(src.name)
@@ -176,7 +176,7 @@ object CloudOps {
         } else {
             val d = DocumentsContract.createDocument(ctx.contentResolver, parent, mimeFor(src.name), src.name)
                 ?: error(tr("Gagal membuat ${src.name}", "Could not create ${src.name}"))
-            src.inputStream().use { i -> ctx.contentResolver.openOutputStream(d, "w")!!.use { o -> i.copyTo(o, 256 * 1024) } }
+            src.inputStream().use { i -> ctx.contentResolver.openOutputStream(d, "w")!!.use { o -> FileOps.pump(i, o) } }
         }
         onFile(src.name)
     }
@@ -191,7 +191,7 @@ object CloudOps {
             list(ctx, src.tree, src.docId, true).forEach { copyCloudToCloud(ctx, it, tree, id, onFile) }
         } else {
             val d = DocumentsContract.createDocument(ctx.contentResolver, parent, src.mime, src.name) ?: error("create")
-            ctx.contentResolver.openInputStream(src.uri)!!.use { i -> ctx.contentResolver.openOutputStream(d, "w")!!.use { o -> i.copyTo(o, 256 * 1024) } }
+            ctx.contentResolver.openInputStream(src.uri)!!.use { i -> ctx.contentResolver.openOutputStream(d, "w")!!.use { o -> FileOps.pump(i, o) } }
         }
         onFile(src.name)
     }

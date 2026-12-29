@@ -9,6 +9,7 @@ import id.periyadi.pydroid.data.FmSort
 import id.periyadi.pydroid.data.Prefs
 import id.periyadi.pydroid.util.tr
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import kotlin.coroutines.coroutineContext
@@ -20,7 +21,20 @@ data class FileClip(val mode: ClipMode, val paths: List<String>, val cloud: List
     val size: Int get() = paths.size + cloud.size
 }
 
-data class OpProgress(val label: String, val done: Int, val total: Int, val current: String = "")
+data class OpProgress(
+    val label: String, val done: Int, val total: Int, val current: String = "",
+    val bytesDone: Long = 0, val bytesTotal: Long = 0,
+) {
+    /** 0..1 — dari byte bila diketahui, kalau tidak dari jumlah item; null = tak tentu. */
+    val fraction: Float? get() = when {
+        bytesTotal > 0 -> (bytesDone.toFloat() / bytesTotal).coerceIn(0f, 1f)
+        total > 0 -> (done.toFloat() / total).coerceIn(0f, 1f)
+        else -> null
+    }
+}
+
+/** Hasil operasi latar (salin/pindah) untuk ditampilkan File Manager. */
+data class OpResult(val ok: Int, val fail: Int, val error: Throwable?, val cancelled: Boolean)
 
 /** Operasi file untuk File Manager: daftar, salin/pindah/tempel, hapus, ganti nama, folder baru, bagikan. */
 object FileOps {
@@ -28,6 +42,67 @@ object FileOps {
     /** Minta File Manager membuka folder ini (mis. "Tampilkan di folder" dari Pembersih). */
     val openAt = MutableStateFlow<String?>(null)
     val progress = MutableStateFlow<OpProgress?>(null)
+    // ---- Operasi latar: tetap jalan walau layar ditinggal; bisa dijeda/dilanjutkan/dibatalkan ----
+    val running = MutableStateFlow(false)
+    val paused = MutableStateFlow(false)
+    val result = MutableStateFlow<OpResult?>(null)
+    private val opScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private var job: kotlinx.coroutines.Job? = null
+    @Volatile private var bytesDone = 0L
+    @Volatile private var bytesTotal = 0L
+    @Volatile private var lastEmit = 0L
+
+    /** Jalankan [block] di latar dengan notifikasi progres. Diabaikan bila operasi lain masih berjalan. */
+    fun start(ctx: Context, block: suspend () -> Pair<Int, Int>): Boolean {
+        if (job?.isActive == true) return false
+        paused.value = false
+        result.value = null
+        bytesDone = 0; bytesTotal = 0
+        running.value = true
+        FileOpService.start(ctx.applicationContext)
+        job = opScope.launch {
+            val r = runCatching { block() }
+            val e = r.exceptionOrNull()
+            progress.value = null
+            paused.value = false
+            result.value = OpResult(
+                r.getOrNull()?.first ?: 0, r.getOrNull()?.second ?: 0,
+                e?.takeIf { it !is kotlinx.coroutines.CancellationException },
+                e is kotlinx.coroutines.CancellationException,
+            )
+            running.value = false
+        }
+        return true
+    }
+
+    fun togglePause() { if (running.value) paused.value = !paused.value }
+
+    fun cancel() { paused.value = false; job?.cancel() }
+
+    private fun emit(label: String, done: Int, total: Int, name: String) {
+        progress.value = OpProgress(label, done, total, name, bytesDone, bytesTotal)
+    }
+
+    private fun sizeOf(f: File): Long = if (f.isDirectory) f.listFiles()?.sumOf { sizeOf(it) } ?: 0 else f.length()
+
+    /** Salin aliran per potongan: patuh pada Jeda & Batal, memperbarui progres byte. */
+    suspend fun pump(i: java.io.InputStream, o: java.io.OutputStream) {
+        val buf = ByteArray(256 * 1024)
+        while (true) {
+            while (paused.value) { coroutineContext.ensureActive(); kotlinx.coroutines.delay(200) }
+            coroutineContext.ensureActive()
+            val n = i.read(buf)
+            if (n < 0) break
+            o.write(buf, 0, n)
+            bytesDone += n
+            val now = System.currentTimeMillis()
+            if (now - lastEmit > 150) {
+                lastEmit = now
+                progress.value?.let { progress.value = it.copy(bytesDone = bytesDone, bytesTotal = bytesTotal) }
+            }
+        }
+    }
+
     /** Alasan kegagalan terakhir (ditampilkan ke pengguna). */
     @Volatile var lastError: String? = null
 
@@ -95,6 +170,8 @@ object FileOps {
         val writer = VolAccess.writerFor(ctx, target)
         if (c.mode == ClipMode.MOVE) checkRemovable(ctx, sources)
         val total = sources.sumOf { countFiles(it) }
+        bytesTotal = sources.sumOf { sizeOf(it) }
+        emit(if (c.mode == ClipMode.COPY) tr("Menyalin", "Copying") else tr("Memindahkan", "Moving"), 0, total, sources.firstOrNull()?.name ?: "")
         var done = 0
         var ok = 0
         var fail = 0
@@ -124,7 +201,8 @@ object FileOps {
                     }.getOrDefault(false)
                     if (moved) {
                         done += countFiles(dst)
-                        progress.value = OpProgress(label, done, total, src.name)
+                        bytesDone += sizeOf(dst)
+                        emit(label, done, total, src.name)
                         scanned += src.absolutePath; scanned += dst.absolutePath
                         ok++
                         continue
@@ -132,14 +210,15 @@ object FileOps {
                 }
                 if (c.mode == ClipMode.MOVE && src.renameTo(dst)) {
                     done += countFiles(dst)
-                    progress.value = OpProgress(label, done, total, src.name)
+                    bytesDone += sizeOf(dst)
+                    emit(label, done, total, src.name)
                     scanned += src.absolutePath; scanned += dst.absolutePath
                     ok++
                     continue
                 }
                 val onFile: (String) -> Unit = { name ->
                     done++
-                    progress.value = OpProgress(label, done, total, name)
+                    emit(label, done, total, name)
                 }
                 if (writer == null) copyRecursive(ctx, src, dst, onFile)
                 else VolAccess.copyInto(ctx, src, VolAccess.docUri(writer.first, writer.second, target.absolutePath), dst.name, { VolAccess.open(ctx, it) }, onFile)
@@ -147,7 +226,10 @@ object FileOps {
                 scanned += src.absolutePath; scanned += dst.absolutePath
                 ok++
             } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException || e is VolAccess.NeedGrant) throw e
+                if (e is kotlinx.coroutines.CancellationException || e is VolAccess.NeedGrant) {
+                    if (e is kotlinx.coroutines.CancellationException) MediaScannerConnection.scanFile(ctx, arrayOf(target.absolutePath), null, null)
+                    throw e
+                }
                 if (lastError == null) lastError = "${src.name}: ${reason(e)}"
                 fail++
             }
@@ -156,7 +238,7 @@ object FileOps {
         for (n in c.cloud) {
             coroutineContext.ensureActive()
             try {
-                CloudOps.copyToLocal(ctx, n, target) { name -> done++; progress.value = OpProgress(label, done, maxOf(total, done), name) }
+                CloudOps.copyToLocal(ctx, n, target) { name -> done++; emit(label, done, maxOf(total, done), name) }
                 if (c.mode == ClipMode.MOVE) CloudOps.delete(ctx, listOf(n.uri))
                 ok++
             } catch (e: Throwable) {
@@ -181,7 +263,7 @@ object FileOps {
             coroutineContext.ensureActive()
             val f = File(p)
             try {
-                CloudOps.copyLocalToCloud(ctx, f, tree, parentDocId) { name -> done++; progress.value = OpProgress(label, done, 0, name) }
+                CloudOps.copyLocalToCloud(ctx, f, tree, parentDocId) { name -> done++; emit(label, done, 0, name) }
                 if (c.mode == ClipMode.MOVE) remove(ctx, f)
                 ok++
             } catch (e: Throwable) {
@@ -192,7 +274,7 @@ object FileOps {
         for (n in c.cloud) {
             coroutineContext.ensureActive()
             try {
-                CloudOps.copyCloudToCloud(ctx, n, tree, parentDocId) { name -> done++; progress.value = OpProgress(label, done, 0, name) }
+                CloudOps.copyCloudToCloud(ctx, n, tree, parentDocId) { name -> done++; emit(label, done, 0, name) }
                 if (c.mode == ClipMode.MOVE) CloudOps.delete(ctx, listOf(n.uri))
                 ok++
             } catch (e: Throwable) {
@@ -212,7 +294,12 @@ object FileOps {
             onFile(src.name)
             src.listFiles()?.forEach { copyRecursive(ctx, it, File(dst, it.name), onFile) }
         } else {
-            VolAccess.open(ctx, src).use { i -> dst.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
+            try {
+                VolAccess.open(ctx, src).use { i -> dst.outputStream().use { o -> pump(i, o) } }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                dst.delete() // jangan tinggalkan file setengah jadi
+                throw e
+            }
             dst.setLastModified(src.lastModified())
             onFile(src.name)
         }

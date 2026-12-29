@@ -36,6 +36,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.FilledTonalButton
@@ -524,6 +527,34 @@ fun FileManagerScreen() {
         }
     }
 
+    // --- Tempel: berjalan di latar (notifikasi + pop-up proses), hasil ditangani di sini ---
+    val opRunning by FileOps.running.collectAsStateWithLifecycle()
+    val opPaused by FileOps.paused.collectAsStateWithLifecycle()
+    val opResult by FileOps.result.collectAsStateWithLifecycle()
+    var progHidden by remember { mutableStateOf(false) }
+    fun startPaste() {
+        val t = tree
+        val d = cloudDoc
+        val target = dir
+        val cloudDest = inCloud && t != null && d != null
+        progHidden = false
+        if (!FileOps.start(ctx) { if (cloudDest) FileOps.pasteToCloud(ctx, t!!, d!!) else FileOps.paste(ctx, target) })
+            toast(tr("Tunggu proses yang sedang berjalan selesai", "Wait for the current operation to finish"))
+    }
+    LaunchedEffect(opResult) {
+        val r = opResult ?: return@LaunchedEffect
+        FileOps.result.value = null
+        refresh++
+        val e = r.error
+        when {
+            e is VolAccess.NeedGrant -> askGrant(e.vol) { startPaste() }
+            r.cancelled -> toast(tr("Dibatalkan · ${r.ok} item sudah selesai", "Cancelled · ${r.ok} items finished"))
+            e != null -> Toast.makeText(ctx, tr("Gagal: ", "Failed: ") + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
+            r.fail == 0 -> toast(tr("${r.ok} item ditempel", "${r.ok} items pasted"))
+            else -> Toast.makeText(ctx, failMsg(r.ok, r.fail, "berhasil", "done"), Toast.LENGTH_LONG).show()
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         // Pintasan lokal + lokasi cloud (disembunyikan di dashboard)
         if (!showHome) Row(
@@ -595,14 +626,6 @@ fun FileManagerScreen() {
             if (!showHome && coll == null) IconButton(onClick = { dialog = FmDialog.MKDIR }) { Icon(Icons.Rounded.CreateNewFolder, tr("Folder baru", "New folder")) }
             if (!inCloud && !showHome) ViewMenu()
             IconButton(onClick = { dialog = FmDialog.SETTINGS }) { Icon(Icons.Rounded.Tune, tr("Pengaturan File Manager", "File Manager settings")) }
-        }
-
-        progress?.let { pr ->
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                if (pr.total > 0) LinearProgressIndicator(progress = { pr.done.toFloat() / pr.total }, modifier = Modifier.fillMaxWidth())
-                else LinearProgressIndicator(Modifier.fillMaxWidth())
-                Hint("${pr.label} ${pr.done}${if (pr.total > 0) "/${pr.total}" else ""} · ${pr.current}")
-            }
         }
 
         val gridMode = !inCloud && (p.fmView == FmView.GRID || p.fmView == FmView.GALLERY)
@@ -754,6 +777,30 @@ fun FileManagerScreen() {
                     }
                 }
             }
+            progress != null && progHidden -> progress?.let { pr ->
+                Surface(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(24.dp)).clickable { progHidden = false },
+                    color = MaterialTheme.colorScheme.primaryContainer, tonalElevation = 3.dp,
+                ) {
+                    Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val f = pr.fraction
+                        if (f != null) CircularProgressIndicator(progress = { f }, modifier = Modifier.size(22.dp), strokeWidth = 3.dp)
+                        else CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            (if (opPaused) tr("Dijeda", "Paused") else pr.label) + (f?.let { " ${(it * 100).toInt()}%" } ?: "") +
+                                (if (pr.total > 0) " · ${pr.done}/${pr.total}" else ""),
+                            Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        )
+                        if (opRunning) {
+                            IconButton(onClick = { FileOps.togglePause() }) {
+                                Icon(if (opPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (opPaused) tr("Lanjutkan", "Resume") else tr("Jeda", "Pause"))
+                            }
+                            IconButton(onClick = { FileOps.cancel() }) { Icon(Icons.Rounded.Close, tr("Batal", "Cancel")) }
+                        }
+                    }
+                }
+            }
             clip != null && progress == null -> Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
                 val c = clip!!
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -763,33 +810,15 @@ fun FileManagerScreen() {
                         modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                     )
                     TextButton(onClick = { FileOps.clip.value = null }) { Text(tr("Batal", "Cancel")) }
-                    fun doPaste() {
-                        scope.launch {
-                            val t = tree
-                            val d = cloudDoc
-                            val target = dir
-                            val res = runCatching {
-                                withContext(Dispatchers.IO) {
-                                    if (inCloud && t != null && d != null) FileOps.pasteToCloud(ctx, t, d) else FileOps.paste(ctx, target)
-                                }
-                            }
-                            FileOps.progress.value = null
-                            val e = res.exceptionOrNull()
-                            if (e is VolAccess.NeedGrant) { askGrant(e.vol) { doPaste() }; return@launch }
-                            if (e != null) { toast(tr("Gagal: ", "Failed: ") + (e.message ?: "")); return@launch }
-                            val (ok, fail) = res.getOrThrow()
-                            refresh++
-                            if (fail == 0) toast(tr("$ok item ditempel", "$ok items pasted"))
-                            else Toast.makeText(ctx, failMsg(ok, fail, "berhasil", "done"), Toast.LENGTH_LONG).show()
-                        }
-                    }
-                    Button(onClick = { doPaste() }) {
+                    Button(onClick = { startPaste() }, enabled = !opRunning) {
                         Icon(Icons.Rounded.ContentPaste, null); Spacer(Modifier.width(6.dp)); Text(tr("Tempel di sini", "Paste here"))
                     }
                 }
             }
         }
     }
+
+    if (!progHidden) progress?.let { pr -> CopyProgressDialog(pr, opPaused, opRunning) { progHidden = true } }
 
     if (grantAsk) grantVol?.let { v ->
         AlertDialog(
@@ -1426,4 +1455,64 @@ private fun SelMenu(acts: List<FmAct>, count: Int, onDismiss: () -> Unit) {
             )
         }
     }
+}
+
+/** Pop-up proses salin/pindah (mirip My Files): progres, jumlah, persen, ukuran & kecepatan; Batal · Jeda · Sembunyikan. */
+@Composable
+private fun CopyProgressDialog(pr: OpProgress, paused: Boolean, running: Boolean, onHide: () -> Unit) {
+    // Kecepatan dari perubahan byte
+    var lastB by remember { mutableStateOf(pr.bytesDone) }
+    var lastT by remember { mutableStateOf(System.currentTimeMillis()) }
+    var speed by remember { mutableStateOf(0L) }
+    LaunchedEffect(pr.bytesDone) {
+        val now = System.currentTimeMillis()
+        val dt = now - lastT
+        if (dt >= 700) {
+            speed = if (paused) 0 else ((pr.bytesDone - lastB).coerceAtLeast(0) * 1000 / dt)
+            lastB = pr.bytesDone; lastT = now
+        }
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onHide) {
+        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp) {
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp)) {
+                Text(
+                    if (paused) tr("Dijeda", "Paused") else pr.label + tr(" file…", " files…"),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                )
+                if (pr.current.isNotBlank()) Text(
+                    pr.current, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+                )
+                Spacer(Modifier.height(18.dp))
+                val f = pr.fraction
+                if (f != null) LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
+                else LinearProgressIndicator(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    Text(if (pr.total > 0) "${pr.done}/${pr.total}" else "${pr.done}", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    f?.let { Text("${(it * 100).toInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                if (pr.bytesTotal > 0) Text(
+                    "${pr.bytesDone.bytes()} / ${pr.bytesTotal.bytes()}" +
+                        (if (speed > 0 && !paused) " · ${speed.bytes()}/s" else "") +
+                        (if (speed > 0 && !paused) " · " + tr("sisa ±", "~") + eta((pr.bytesTotal - pr.bytesDone) / speed) + tr("", " left") else ""),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    if (running) {
+                        TextButton(onClick = { FileOps.cancel() }) { Text(tr("Batal", "Cancel"), color = Danger) }
+                        TextButton(onClick = { FileOps.togglePause() }) { Text(if (paused) tr("Lanjutkan", "Resume") else tr("Jeda", "Pause")) }
+                    }
+                    TextButton(onClick = onHide) { Text(tr("Sembunyikan", "Hide")) }
+                }
+            }
+        }
+    }
+}
+
+private fun eta(sec: Long): String = when {
+    sec < 60 -> tr("$sec dtk", "${sec}s")
+    sec < 3600 -> tr("${sec / 60} mnt", "${sec / 60} min")
+    else -> tr("${sec / 3600} j ${sec % 3600 / 60} mnt", "${sec / 3600} h ${sec % 3600 / 60} min")
 }

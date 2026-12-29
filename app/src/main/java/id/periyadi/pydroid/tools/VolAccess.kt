@@ -83,7 +83,7 @@ object VolAccess {
             ?: error("mkdir $name")
 
     /** Salin berkas/folder [src] ke dalam folder dokumen [parent] dengan nama [name]. */
-    fun copyInto(ctx: Context, src: File, parent: Uri, name: String, read: (File) -> InputStream, onFile: (String) -> Unit) {
+    suspend fun copyInto(ctx: Context, src: File, parent: Uri, name: String, read: (File) -> InputStream, onFile: (String) -> Unit) {
         val cr = ctx.contentResolver
         if (src.isDirectory) {
             val d = mkdir(ctx, parent, name)
@@ -91,7 +91,12 @@ object VolAccess {
             src.listFiles()?.forEach { copyInto(ctx, it, d, it.name, read, onFile) }
         } else {
             val d = DocumentsContract.createDocument(cr, parent, mimeOf(name), name) ?: error("create $name")
-            read(src).use { i -> (cr.openOutputStream(d) ?: error("open $name")).use { o -> i.copyTo(o, 256 * 1024) } }
+            try {
+                read(src).use { i -> (cr.openOutputStream(d) ?: error("open $name")).use { o -> FileOps.pump(i, o) } }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                runCatching { DocumentsContract.deleteDocument(cr, d) }
+                throw e
+            }
             onFile(src.name)
         }
     }
