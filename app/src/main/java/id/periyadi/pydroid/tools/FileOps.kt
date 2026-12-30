@@ -33,6 +33,17 @@ data class OpProgress(
     }
 }
 
+/** Pilihan bila nama yang sama sudah ada di folder tujuan. */
+enum class Conflict { REPLACE, KEEP_BOTH, SKIP }
+
+/** Pertanyaan ke pengguna saat bentrok nama; dijawab lewat [answer] (pilihan, terapkan ke semua). */
+class ConflictAsk(
+    val name: String, val isDir: Boolean,
+    val srcSize: Long, val srcTime: Long, val dstSize: Long, val dstTime: Long,
+    val remaining: Int,
+    val answer: kotlinx.coroutines.CompletableDeferred<Pair<Conflict, Boolean>> = kotlinx.coroutines.CompletableDeferred(),
+)
+
 /** Hasil operasi latar (salin/pindah) untuk ditampilkan File Manager. */
 data class OpResult(val ok: Int, val fail: Int, val error: Throwable?, val cancelled: Boolean)
 
@@ -46,6 +57,10 @@ object FileOps {
     val running = MutableStateFlow(false)
     val paused = MutableStateFlow(false)
     val result = MutableStateFlow<OpResult?>(null)
+    /** Bentrok nama yang menunggu jawaban pengguna (null = tidak ada). */
+    val conflict = MutableStateFlow<ConflictAsk?>(null)
+    /** Jumlah item yang dilewati pada operasi terakhir. */
+    @Volatile var skipped = 0
     private val opScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private var job: kotlinx.coroutines.Job? = null
     @Volatile private var bytesDone = 0L
@@ -175,9 +190,11 @@ object FileOps {
         var done = 0
         var ok = 0
         var fail = 0
+        skipped = 0
+        var policy: Conflict? = null // "Terapkan ke semua"
         val label = if (c.mode == ClipMode.COPY) tr("Menyalin", "Copying") else tr("Memindahkan", "Moving")
         val scanned = ArrayList<String>()
-        for (src in sources) {
+        for ((idx, src) in sources.withIndex()) {
             coroutineContext.ensureActive()
             // Cegah menyalin folder ke dalam dirinya sendiri
             if (src.isDirectory && (target.canonicalPath + "/").startsWith(src.canonicalPath + "/")) {
@@ -186,10 +203,47 @@ object FileOps {
             if (c.mode == ClipMode.MOVE && src.parentFile?.canonicalPath == target.canonicalPath) {
                 ok++; continue
             }
-            val dst = uniqueTarget(target, src.name)
+            // --- Nama yang sama sudah ada di tujuan → tanya (kecuali menyalin ke folder yang sama: otomatis nama baru) ---
+            val existing = File(target, src.name)
+            var choice = Conflict.KEEP_BOTH
+            if (existing.exists() && existing.canonicalPath != src.canonicalPath) {
+                choice = policy ?: run {
+                    val ask = ConflictAsk(
+                        src.name, src.isDirectory, sizeOf(src), src.lastModified(), sizeOf(existing), existing.lastModified(),
+                        remaining = sources.size - idx,
+                    )
+                    conflict.value = ask
+                    val (ch, all) = try { ask.answer.await() } finally { conflict.value = null }
+                    if (all) policy = ch
+                    ch
+                }
+                if (choice == Conflict.SKIP) {
+                    skipped++
+                    done += countFiles(src); bytesDone += sizeOf(src)
+                    emit(label, done, total, src.name)
+                    continue
+                }
+            }
+            val replace = existing.exists() && choice == Conflict.REPLACE
+            val dst = if (replace) existing else uniqueTarget(target, src.name)
             try {
+                if (replace && c.mode == ClipMode.MOVE && src.isFile && existing.isFile && writer == null) {
+                    // Ganti lewat penamaan ulang aman: simpan cadangan lama dulu, pulihkan bila gagal
+                    val bak = File(target, ".${src.name}.pydroid-bak")
+                    if (existing.renameTo(bak)) {
+                        if (src.renameTo(existing)) {
+                            bak.delete()
+                            done++; bytesDone += existing.length()
+                            emit(label, done, total, src.name)
+                            scanned += src.absolutePath; scanned += existing.absolutePath
+                            ok++
+                            continue
+                        }
+                        bak.renameTo(existing)
+                    }
+                }
                 // Pindah di memori lepasan yang sama (lewat izin memori) tanpa menyalin ulang
-                if (c.mode == ClipMode.MOVE && writer != null && !dst.exists() && dst.name == src.name &&
+                if (!replace && c.mode == ClipMode.MOVE && writer != null && !dst.exists() && dst.name == src.name &&
                     Volumes.of(src.absolutePath, listOf(writer.second))?.path == writer.second.path
                 ) {
                     val (t, v) = writer
@@ -208,7 +262,7 @@ object FileOps {
                         continue
                     }
                 }
-                if (c.mode == ClipMode.MOVE && src.renameTo(dst)) {
+                if (!replace && c.mode == ClipMode.MOVE && src.renameTo(dst)) {
                     done += countFiles(dst)
                     bytesDone += sizeOf(dst)
                     emit(label, done, total, src.name)
@@ -220,8 +274,11 @@ object FileOps {
                     done++
                     emit(label, done, total, name)
                 }
-                if (writer == null) copyRecursive(ctx, src, dst, onFile)
-                else VolAccess.copyInto(ctx, src, VolAccess.docUri(writer.first, writer.second, target.absolutePath), dst.name, { VolAccess.open(ctx, it) }, onFile)
+                if (writer == null) copyRecursive(ctx, src, dst, replace, onFile)
+                else VolAccess.copyInto(
+                    ctx, src, VolAccess.docUri(writer.first, writer.second, target.absolutePath), dst.name, { VolAccess.open(ctx, it) }, onFile,
+                    overwrite = if (replace) writer to File(target, dst.name).absolutePath else null,
+                )
                 if (c.mode == ClipMode.MOVE && !remove(ctx, src)) error(tr("tersalin, tetapi file asal tidak bisa dihapus", "copied, but the original could not be deleted"))
                 scanned += src.absolutePath; scanned += dst.absolutePath
                 ok++
@@ -287,17 +344,22 @@ object FileOps {
         return ok to fail
     }
 
-    private suspend fun copyRecursive(ctx: Context, src: File, dst: File, onFile: (String) -> Unit) {
+    /** Salin [src] ke [dst]. [overwrite]: folder digabung, file yang sudah ada diganti (aman lewat file sementara). */
+    private suspend fun copyRecursive(ctx: Context, src: File, dst: File, overwrite: Boolean, onFile: (String) -> Unit) {
         coroutineContext.ensureActive()
         if (src.isDirectory) {
+            if (dst.isFile && overwrite) dst.delete()
             if (!dst.exists() && !dst.mkdirs()) error("mkdir ${dst.name}")
             onFile(src.name)
-            src.listFiles()?.forEach { copyRecursive(ctx, it, File(dst, it.name), onFile) }
+            src.listFiles()?.forEach { copyRecursive(ctx, it, File(dst, it.name), overwrite, onFile) }
         } else {
+            if (overwrite && dst.isDirectory) dst.deleteRecursively()
+            val out = if (overwrite && dst.exists()) File(dst.parentFile, ".${dst.name}.pydroid-part") else dst
             try {
-                VolAccess.open(ctx, src).use { i -> dst.outputStream().use { o -> pump(i, o) } }
+                VolAccess.open(ctx, src).use { i -> out.outputStream().use { o -> pump(i, o) } }
+                if (out != dst) { dst.delete(); if (!out.renameTo(dst)) error("replace ${dst.name}") }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                dst.delete() // jangan tinggalkan file setengah jadi
+                out.delete() // jangan tinggalkan file setengah jadi
                 throw e
             }
             dst.setLastModified(src.lastModified())

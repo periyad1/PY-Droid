@@ -83,13 +83,29 @@ object VolAccess {
             ?: error("mkdir $name")
 
     /** Salin berkas/folder [src] ke dalam folder dokumen [parent] dengan nama [name]. */
-    suspend fun copyInto(ctx: Context, src: File, parent: Uri, name: String, read: (File) -> InputStream, onFile: (String) -> Unit) {
+    /**
+     * [overwrite] = (izin memori, jalur tujuan) bila item yang sudah ada harus diganti: folder digabung,
+     * file lama dihapus lalu diganti.
+     */
+    suspend fun copyInto(
+        ctx: Context, src: File, parent: Uri, name: String, read: (File) -> InputStream, onFile: (String) -> Unit,
+        overwrite: Pair<Pair<Uri, Volumes.Vol>, String>? = null,
+    ) {
         val cr = ctx.contentResolver
+        val existing = overwrite?.second?.let { File(it) }?.takeIf { it.exists() }
+        val (tv, _) = overwrite ?: (null to null)
         if (src.isDirectory) {
-            val d = mkdir(ctx, parent, name)
+            val d = if (existing != null && existing.isDirectory && tv != null) docUri(tv.first, tv.second, existing.absolutePath)
+            else {
+                if (existing != null && tv != null) delete(ctx, tv.first, tv.second, existing)
+                mkdir(ctx, parent, name)
+            }
             onFile(src.name)
-            src.listFiles()?.forEach { copyInto(ctx, it, d, it.name, read, onFile) }
+            src.listFiles()?.forEach { ch ->
+                copyInto(ctx, ch, d, ch.name, read, onFile, overwrite?.let { it.first to File(it.second, ch.name).absolutePath })
+            }
         } else {
+            if (existing != null && tv != null) delete(ctx, tv.first, tv.second, existing)
             val d = DocumentsContract.createDocument(cr, parent, mimeOf(name), name) ?: error("create $name")
             try {
                 read(src).use { i -> (cr.openOutputStream(d) ?: error("open $name")).use { o -> FileOps.pump(i, o) } }

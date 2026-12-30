@@ -532,6 +532,7 @@ fun FileManagerScreen() {
     val opRunning by FileOps.running.collectAsStateWithLifecycle()
     val opPaused by FileOps.paused.collectAsStateWithLifecycle()
     val opResult by FileOps.result.collectAsStateWithLifecycle()
+    val opConflict by FileOps.conflict.collectAsStateWithLifecycle()
     var progHidden by remember { mutableStateOf(false) }
     fun startPaste() {
         val t = tree
@@ -551,7 +552,10 @@ fun FileManagerScreen() {
             e is VolAccess.NeedGrant -> askGrant(e.vol) { startPaste() }
             r.cancelled -> toast(tr("Dibatalkan · ${r.ok} item sudah selesai", "Cancelled · ${r.ok} items finished"))
             e != null -> Toast.makeText(ctx, tr("Gagal: ", "Failed: ") + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
-            r.fail == 0 -> toast(tr("${r.ok} item ditempel", "${r.ok} items pasted"))
+            r.fail == 0 -> toast(
+                tr("${r.ok} item ditempel", "${r.ok} items pasted") +
+                    (if (FileOps.skipped > 0) tr(", ${FileOps.skipped} dilewati", ", ${FileOps.skipped} skipped") else ""),
+            )
             else -> Toast.makeText(ctx, failMsg(r.ok, r.fail, "berhasil", "done"), Toast.LENGTH_LONG).show()
         }
     }
@@ -819,7 +823,9 @@ fun FileManagerScreen() {
         }
     }
 
-    if (!progHidden) progress?.let { pr -> CopyProgressDialog(pr, opPaused, opRunning) { progHidden = true } }
+    val askC = opConflict
+    if (askC != null) ConflictDialog(askC)
+    else if (!progHidden) progress?.let { pr -> CopyProgressDialog(pr, opPaused, opRunning) { progHidden = true } }
 
     if (grantAsk) grantVol?.let { v ->
         AlertDialog(
@@ -1516,4 +1522,49 @@ private fun eta(sec: Long): String = when {
     sec < 60 -> tr("$sec dtk", "${sec}s")
     sec < 3600 -> tr("${sec / 60} mnt", "${sec / 60} min")
     else -> tr("${sec / 3600} j ${sec % 3600 / 60} mnt", "${sec / 3600} h ${sec % 3600 / 60} min")
+}
+
+/** Nama yang sama sudah ada di tujuan: Ganti · Simpan keduanya · Lewati, dengan "Terapkan ke semua"; Batal menghentikan semua. */
+@Composable
+private fun ConflictDialog(ask: ConflictAsk) {
+    var all by remember(ask) { mutableStateOf(false) }
+    val fmt = remember { java.text.SimpleDateFormat("d MMM yyyy HH:mm", java.util.Locale.getDefault()) }
+    fun answer(c: Conflict) { ask.answer.complete(c to all) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = { }) {
+        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 6.dp) {
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp)) {
+                Text(
+                    if (ask.isDir) tr("Folder sudah ada", "Folder already exists") else tr("File sudah ada", "File already exists"),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                )
+                Text(ask.name, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                Spacer(Modifier.height(10.dp))
+                val same = !ask.isDir && ask.srcSize == ask.dstSize
+                Text(
+                    tr("Yang baru: ", "New: ") + "${ask.srcSize.bytes()} · ${fmt.format(java.util.Date(ask.srcTime))}\n" +
+                        tr("Yang ada: ", "Existing: ") + "${ask.dstSize.bytes()} · ${fmt.format(java.util.Date(ask.dstTime))}" +
+                        (if (same) tr("\nUkurannya sama — kemungkinan file yang sama.", "\nSame size — probably the same file.") else ""),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (ask.isDir) Text(
+                    tr("Ganti = isi digabung; file bernama sama di dalamnya ditimpa.", "Replace = contents are merged; files with the same name inside are overwritten."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
+                )
+                if (ask.remaining > 1) Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).clickable { all = !all },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Checkbox(all, { all = it })
+                    Text(tr("Terapkan ke semua (${ask.remaining} item tersisa)", "Apply to all (${ask.remaining} items left)"))
+                }
+                Spacer(Modifier.height(8.dp))
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { answer(Conflict.REPLACE) }) { Text(if (ask.isDir) tr("Gabung & ganti", "Merge & replace") else tr("Ganti", "Replace")) }
+                    TextButton(onClick = { answer(Conflict.KEEP_BOTH) }) { Text(tr("Simpan keduanya (nama baru)", "Keep both (new name)")) }
+                    TextButton(onClick = { answer(Conflict.SKIP) }) { Text(tr("Lewati", "Skip")) }
+                    TextButton(onClick = { FileOps.cancel() }) { Text(tr("Batalkan semua", "Cancel all"), color = Danger) }
+                }
+            }
+        }
+    }
 }

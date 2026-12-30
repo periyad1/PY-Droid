@@ -63,7 +63,7 @@ class FileOpService : Service() {
 
         // Perbarui notifikasi (maks. ~2x per detik)
         scope.launch {
-            combine(FileOps.progress, FileOps.paused) { p, z -> p to z }.collect { (p, z) ->
+            combine(FileOps.progress, FileOps.paused, FileOps.conflict) { p, z, _ -> p to z }.collect { (p, z) ->
                 if (FileOps.running.value) nm.notify(ID, build(p, z))
                 delay(500)
             }
@@ -106,6 +106,7 @@ class FileOpService : Service() {
         .setSmallIcon(R.drawable.ic_stat_py)
         .setContentTitle(
             when {
+                FileOps.conflict.value != null -> tr("Perlu keputusan: nama sudah ada", "Decision needed: name already exists")
                 p == null -> tr("Menyiapkan…", "Preparing…")
                 paused -> tr("Dijeda · ", "Paused · ") + p.label
                 else -> p.label + tr(" file…", " files…")
@@ -144,7 +145,8 @@ class FileOpService : Service() {
                 r.error is VolAccess.NeedGrant -> tr("Buka PY-Droid untuk memberi izin akses memori", "Open PY-Droid to grant storage access")
                 r.cancelled -> tr("${r.ok} item sudah selesai sebelum dibatalkan", "${r.ok} items finished before cancelling")
                 r.fail > 0 -> tr("${r.ok} berhasil, ${r.fail} gagal", "${r.ok} done, ${r.fail} failed") + (FileOps.lastError?.let { " — $it" } ?: "")
-                else -> tr("${r.ok} item berhasil", "${r.ok} items done")
+                else -> tr("${r.ok} item berhasil", "${r.ok} items done") +
+                    (if (FileOps.skipped > 0) tr(", ${FileOps.skipped} dilewati", ", ${FileOps.skipped} skipped") else "")
             },
         )
         .setAutoCancel(true)
